@@ -1,3 +1,4 @@
+- On Android, tapping a Bari360 link now opens the app at that page when it is installed. In a mobile browser you can also choose to open the app, keep browsing, or download the APK.
 - Announcement and login banners now open only once per browser tab session, so they do not keep reappearing while you move between pages.
 - Announcement and login banners now always check for a fresh copy when the app opens, so banners set by the team appear reliably on slower networks.
 - Announcement popups now scale up properly on larger screens, so the banners and their text are easy to read, while phones look the same as before.

@@ -39,3 +39,17 @@ export function markPopupShown(kind: PopupKind, version: string): void {
     /* private mode / storage disabled — the ref in the gate still prevents repeats in-mount */
   }
 }
+
+// The "open the app / download it?" prompt is also once per tab session. It is not versioned:
+// choosing "continue in browser" is a decision for as long as that tab is open.
+const INSTALL_KEY = "bari360-install-prompt:dismissed";
+
+export function wasInstallPromptDismissed(): boolean {
+  if (typeof window === "undefined") return false;
+  try { return window.sessionStorage.getItem(INSTALL_KEY) === "1"; } catch { return false; }
+}
+
+export function markInstallPromptDismissed(): void {
+  if (typeof window === "undefined") return;
+  try { window.sessionStorage.setItem(INSTALL_KEY, "1"); } catch { /* private mode */ }
+}

@@ -1683,6 +1683,13 @@ export const bn: Record<string, string> = {
   "About": "পরিচিতি",
   "About us": "আমাদের সম্পর্কে",
 
+  // ---------------------------------------------------------------- mobile app hand-off
+  "Open Bari360 as an app": "Bari360 অ্যাপে খুলুন",
+  "Install the app for a faster experience, or keep using this browser.": "দ্রুত ব্যবহারের জন্য অ্যাপ ইনস্টল করুন, অথবা এই ব্রাউজারেই চালিয়ে যান।",
+  "Open in app": "অ্যাপে খুলুন",
+  "Continue in browser": "ব্রাউজারে চালিয়ে যান",
+  "Download app": "অ্যাপ ডাউনলোড",
+
   // ---------------------------------------------------------------- overview help card
   "Need a hand?": "সাহায্য লাগছে?",
   "Open help guides": "সাহায্য গাইড খুলুন",

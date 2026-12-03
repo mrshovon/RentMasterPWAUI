@@ -11,6 +11,7 @@ import { NotificationSoundGate } from "../components/notification-sound-gate";
 import { DeepLinkGate } from "../components/deep-link-gate";
 import { LoginPopupGate } from "../components/login-popup-gate";
 import { FontGate } from "../components/font-gate";
+import { InstallAppGate } from "../components/install-app-gate";
 import { LanguageProvider } from "../lib/i18n";
 
 // The DEFAULT display face — banner titles, metric values and hub-tile labels. Body copy
@@ -127,6 +128,8 @@ export default function RootLayout({
               AnnouncementGate, which requires a session and skips "/" by design. */}
           <LoginPopupGate />
           <AnnouncementGate />
+          {/* Below those two popups (z-55 vs z-60), never on a gateway return page. */}
+          <InstallAppGate />
           <MaintenanceGate />
           {/* Renders nothing — loads GA/GTM if the admin has configured and enabled it. */}
           <AnalyticsGate />
