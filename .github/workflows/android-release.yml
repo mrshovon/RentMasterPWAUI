@@ -216,8 +216,16 @@ jobs:
           # capacitor-android with "invalid source release: 21".
           java-version: 21
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      # ubuntu-latest already ships the Android SDK with its licenses accepted. The old
+      # android-actions/setup-android step ran `sdkmanager tools`, a package Google removed,
+      # and died before Gradle ever started. Verify the preinstalled SDK instead.
+      - name: Verify Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          test -d "$SDK" || { echo "Android SDK is missing at $SDK" >&2; exit 1; }
+          echo "Using Android SDK at $SDK"
 
       - name: Install dependencies
         run: npm ci
