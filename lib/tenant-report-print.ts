@@ -19,6 +19,10 @@ function esc(value: unknown): string {
 
 const money = (n: number) => formatCurrency(n);
 
+// Written by ADD_BILLING_PAYMENTS.sql as the note on rows backfilled when installments shipped.
+// Useful on screen, noise on a printed statement — it explains a migration, not a payment.
+const LEGACY_INSTALLMENT_NOTE = "Recorded before installments were supported";
+
 const CSS = `
 *{box-sizing:border-box}
 body{margin:0;background:#eef1f5;padding:24px;font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#111}
@@ -103,7 +107,13 @@ function detailsTable(t: TenantReportTenant, lang: "en" | "bn"): string {
     <th>${esc(tr("Status"))}</th>
   </tr></thead><tbody>
   ${t.months.map((m) => `<tr>
-    <td>${esc(formatMonth(m.monthKey, lang))} — ${esc(tr("Rent"))}: ${esc(money(m.billed))}</td>
+    <td>${esc(formatMonth(m.monthKey, lang))}${
+      m.breakdown
+        ? ` — ${esc(tr("Rent"))}: ${esc(money(m.breakdown.rent))} · ${esc(tr("Service charge"))}: ${esc(money(m.breakdown.serviceCharge))}${
+            m.breakdown.extraCharge > 0 ? ` · ${esc(tr("Extra"))}: ${esc(money(m.breakdown.extraCharge))}` : ""
+          }${m.breakdown.discount > 0 ? ` · ${esc(tr("Discount"))}: ${esc(money(m.breakdown.discount))}` : ""}`
+        : ""
+    }</td>
     <td class="r">${esc(money(m.billed))}</td>
     <td class="r">${esc(money(m.paid))}</td>
     <td class="r">${esc(money(m.due))}</td>
@@ -112,7 +122,7 @@ function detailsTable(t: TenantReportTenant, lang: "en" | "bn"): string {
     ? m.payments.map((p) => `<tr><td colspan="5" class="tx">
         ${esc(tr("Payment date"))}: <b>${esc(formatDate(p.date))}</b> ·
         ${esc(tr("Amount"))}: <b>${esc(money(p.amount))}</b> ·
-        ${esc(tr("Method"))}: <b>${esc(p.method)}</b>${p.note ? ` · ${esc(tr("Note"))}: ${esc(p.note)}` : ""}
+        ${esc(tr("Method"))}: <b>${esc(p.method)}</b>${p.note && p.note !== LEGACY_INSTALLMENT_NOTE ? ` · ${esc(tr("Note"))}: ${esc(p.note)}` : ""}
       </td></tr>`).join("")
     : `<tr><td colspan="5" class="tx">${esc(tr("No payments recorded"))}</td></tr>`}`).join("")}
   </tbody></table>`;

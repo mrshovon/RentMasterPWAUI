@@ -31,7 +31,7 @@ function statusTone(status: TenantReportMonthStatus) {
     case "Partial": return "amber" as const;
     case "Due": return "rose" as const;
     case "Upcoming": return "indigo" as const;
-    case "Not Billed": return "slate" as const;
+    case "Bill not generated": return "slate" as const;
     default: return "slate" as const;
   }
 }
@@ -251,6 +251,13 @@ function TenantReportCard({ report, kind }: { report: TenantReportTenant; kind: 
                     <div className="font-semibold text-heading">
                       {formatMonth(m.monthKey, lang === "bn" ? "bn" : "en")}
                     </div>
+                    {m.breakdown && (
+                      <p className="mt-0.5 text-[11px] text-muted">
+                        {t("Rent")}: {formatCurrency(m.breakdown.rent)} · {t("Service charge")}: {formatCurrency(m.breakdown.serviceCharge)}
+                        {Number(m.breakdown.extraCharge) > 0 ? ` · ${t("Extra")}: ${formatCurrency(m.breakdown.extraCharge)}` : ""}
+                        {Number(m.breakdown.discount) > 0 ? ` · ${t("Discount")}: ${formatCurrency(m.breakdown.discount)}` : ""}
+                      </p>
+                    )}
                     {m.payments.length ? (
                       <ul className="mt-1 space-y-1 text-xs text-muted">
                         {m.payments.map((p) => (

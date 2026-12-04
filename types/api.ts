@@ -100,7 +100,7 @@ export interface BillingPayment {
 }
 
 // ---- Active tenant reports --------------------------------------------------------------
-export type TenantReportMonthStatus = "N/A" | "Not Billed" | "Upcoming" | "Paid" | "Partial" | "Due";
+export type TenantReportMonthStatus = "N/A" | "Bill not generated" | "Upcoming" | "Paid" | "Partial" | "Due";
 
 export interface TenantReportPayment {
   id: string;
@@ -118,6 +118,8 @@ export interface TenantReportMonth {
   status: TenantReportMonthStatus;
   payments: TenantReportPayment[];
   installmentCount: number;
+  /** Invoice component lines, present only when a bill exists for that month. */
+  breakdown: { rent: number; serviceCharge: number; extraCharge: number; discount: number } | null;
 }
 
 export interface TenantReportKpis {
