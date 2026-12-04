@@ -9,6 +9,7 @@ import { formatCurrency, formatDate, formatMonth } from "../lib/format";
 import { buildTenantReportHtml } from "../lib/tenant-report-print";
 import { DataTable } from "./data-table";
 import { PrintModal } from "./print-modal";
+import { BulkReceiptGenerator } from "./bulk-receipt-generator";
 import {
   Badge, Button, Card, EmptyState, Field, PageHeader, Select, StatCard, TextInput,
 } from "./ui";
@@ -110,6 +111,8 @@ export function TenantReportsTab({
           <Button variant="secondary" icon={Printer} onClick={printReport}>{t("Print report")}</Button>
         ) : undefined}
       />
+
+      <BulkReceiptGenerator audience="landlord" properties={properties} tenants={tenants} />
 
       <Card className="p-5">
         <form onSubmit={(e) => { e.preventDefault(); void generate(); }} className="space-y-4">

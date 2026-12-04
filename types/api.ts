@@ -99,6 +99,44 @@ export interface BillingPayment {
   created_at: string;
 }
 
+// ---- Bulk rent receipts / counterfoils ---------------------------------------------------
+export type BulkReceiptStatus = "Paid" | "Partial" | "Unpaid" | null;
+
+export interface BulkReceiptInstallment {
+  date: string;       // YYYY-MM-DD
+  amount: number;
+  method: string;
+  note: string | null;
+}
+
+export interface BulkReceipt {
+  receiptNo: string;
+  monthKey: string;   // YYYY-MM
+  mode: "blank" | "recorded";
+  tenant: { id: string; name: string | null; phone: string | null };
+  property: {
+    id: string; name: string | null; flatNo: string | null; address: string | null;
+    receiptName: string | null; ownerPhone: string | null;
+  };
+  rent: number;
+  billed: number;
+  paid: number | null;
+  due: number | null;
+  status: BulkReceiptStatus;
+  installments: BulkReceiptInstallment[];
+}
+
+export interface BulkReceiptPayload {
+  success: boolean;
+  filters: {
+    year: number; fromMonth: number; toMonth: number;
+    mode: "blank" | "recorded"; scope: "all" | "paid_partial";
+    propertyId: string; tenantId: string;
+  };
+  owner: { signatureUrl: string | null };
+  receipts: BulkReceipt[];
+}
+
 // ---- Active tenant reports --------------------------------------------------------------
 export type TenantReportMonthStatus = "N/A" | "Bill not generated" | "Upcoming" | "Paid" | "Partial" | "Due";
 

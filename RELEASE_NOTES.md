@@ -1,3 +1,4 @@
+- Owners can now print a blank rent receipt book for the year ahead or reprint recorded receipts, and tenants can print all their own receipts in one go.
 - Tenant reports now say when a month's bill was never generated, show the service-charge breakdown in the detailed report, and keep migration-only notes out of printed copies.
 - Owners can now generate active-tenant summary and detailed rent reports by year, month range, property and tenant, and print them.
 - On Android, tapping a Bari360 link now opens the app at that page when it is installed. In a mobile browser you can also choose to open the app, keep browsing, or download the APK.

@@ -22,6 +22,7 @@ import { openNoticeTarget } from "../../lib/notice-nav";
 import { OnboardingChecklist, type OnboardingStepView } from "../../components/onboarding-checklist";
 import { useOnboardingDismiss } from "../../lib/onboarding";
 import { HelpCard } from "../../components/help-card";
+import { BulkReceiptGenerator } from "../../components/bulk-receipt-generator";
 import { formatCurrency, formatMonth, formatDate, ordinalDay } from "../../lib/format";
 import { DashboardShell, NavItem } from "../../components/shell";
 import { AttachmentStrip } from "../../components/attachments";
@@ -191,6 +192,7 @@ export default function TenantDashboard() {
     { key: "maintenance", label: t("Requests"), icon: Wrench, badge: metrics.openTickets },
     { key: "notices", label: t("Notices"), icon: Bell, badge: unreadCount },
     { key: "documents", label: t("Documents"), icon: FileText, badge: documents.length },
+    { key: "reports", label: t("Reports"), icon: ReceiptText },
     { key: "settings", label: t("Settings"), icon: Settings },
   ];
 
@@ -436,6 +438,10 @@ export default function TenantDashboard() {
         </div>
       )}
 
+      {tab === "reports" && (
+        <BulkReceiptGenerator audience="tenant" />
+      )}
+
       {tab === "settings" && (
         <div className="space-y-6">
           <PageHeader title="Settings" subtitle="Your profile and this device's preferences." />
@@ -596,6 +602,7 @@ function HomeTab({
     maintenance: { tone: "warning", sub: t("{0} active").replace("{0}", String(metrics.openTickets)) },
     notices: { tone: "neutral", sub: t("From management") },
     documents: { tone: "primary", sub: t("Agreements & receipts") },
+    reports: { tone: "neutral", sub: t("Your rent receipts") },
     settings: { tone: "neutral", sub: t("Preferences") },
   };
 
