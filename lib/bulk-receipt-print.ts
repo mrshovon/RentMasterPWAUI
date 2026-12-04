@@ -20,13 +20,13 @@ const CSS = `
 *{box-sizing:border-box}
 body{margin:0;background:#eef1f5;padding:18px;font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#111}
 .doc{max-width:820px;margin:0 auto}
-.page{background:#fff;padding:12mm;box-shadow:0 1px 6px rgba(0,0,0,.12);break-after:page;page-break-after:always}
+.page{background:#fff;padding:6mm;box-shadow:0 1px 6px rgba(0,0,0,.12);break-after:page;page-break-after:always}
 .page:last-child{break-after:auto;page-break-after:auto}
 .title{text-align:center;font-size:13px;font-weight:800;letter-spacing:1px;margin:0 0 10px;text-transform:uppercase}
-.receipt{border:1px solid #222;padding:10px 12px 8px;background:#fff;break-inside:avoid;page-break-inside:avoid;min-height:150px}
-.receipt.dual{display:grid;grid-template-columns:1fr 20px 1fr;gap:0}
-.cut{display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1px dashed #555;border-right:1px dashed #555;font-size:11px;line-height:1.6;color:#333;word-break:break-all;padding:0 2px}
-.hcut{text-align:center;font-size:10px;letter-spacing:2px;color:#888;margin:7px 0 5px;line-height:1}
+.receipt{border:1px solid #222;padding:8px 9px 6px;background:#fff;break-inside:avoid;page-break-inside:avoid;min-height:150px}
+.receipt.dual{display:grid;grid-template-columns:1fr 8px 1fr;gap:0}
+.cut{display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1px dashed #555;border-right:1px dashed #555;font-size:9px;line-height:1.4;color:#333;word-break:break-all;padding:0}
+.hcut{text-align:center;font-size:10px;letter-spacing:2px;color:#888;margin:4px 0 3px;line-height:1}
 .copy{font-size:10px;font-weight:800;letter-spacing:.8px;border-bottom:1px solid #222;padding-bottom:4px;margin-bottom:6px;text-align:center}
 .row{display:flex;justify-content:space-between;gap:8px;font-size:11px;line-height:1.55}
 .row .k{color:#444}
@@ -41,7 +41,7 @@ body{margin:0;background:#eef1f5;padding:18px;font-family:"Segoe UI",Roboto,Aria
 .signs img{max-height:34px;max-width:120px;object-fit:contain;display:block;margin:0 auto}
 .watermark{font-size:9px;color:#aaa;text-align:right}
 @media print{body{background:#fff;padding:0}.page{box-shadow:none;padding:0}}
-@page{size:A4 portrait;margin:10mm}
+@page{size:A4 portrait;margin:5mm}
 `;
 
 function esc(value: unknown): string {
@@ -51,6 +51,10 @@ function esc(value: unknown): string {
 }
 
 const money = (n: number | null) => n === null ? `<span class="blank"></span>` : formatCurrency(n);
+
+// Written by ADD_BILLING_PAYMENTS.sql on rows backfilled when installments shipped. Keep it out
+// of printed receipts — it explains a migration, not a payment the tenant made.
+const LEGACY_INSTALLMENT_NOTE = "Recorded before installments were supported";
 
 function installmentLabel(index: number, count: number, status: string | null): string {
   if (status === "Paid" && index === count - 1) return tr("Final Payment");
@@ -94,7 +98,7 @@ function installments(r: BulkReceipt, lang: "en" | "bn", detailed: boolean): str
     ${r.installments.map((p, i) => detailed
       ? `<div><span>${esc(installmentLabel(i, r.installments.length, r.status))}</span>
          <span>${esc(formatDate(p.date))} — ${esc(formatCurrency(p.amount))}${
-           p.note ? ` · ${esc(p.note)}` : ""}</span></div>`
+           p.note && p.note !== LEGACY_INSTALLMENT_NOTE ? ` · ${esc(p.note)}` : ""}</span></div>`
       : `<div><span>${esc(formatDate(p.date))}</span><span>${esc(formatCurrency(p.amount))}</span></div>`
     ).join("")}
   </div>`;
@@ -109,9 +113,7 @@ function copy(r: BulkReceipt, signatureUrl: string | null, side: "landlord" | "t
     ${dataRows(r, lang)}
     ${installments(r, lang, detailed)}
     <div class="signs">
-      ${side === "landlord"
-        ? signature(ownSig, tr("Received By (Landlord)")) + signature(null, tr("Tenant Signature"))
-        : signature(ownSig, tr("Landlord Signature")) + signature(null, tr("Tenant Signature"))}
+      ${signature(ownSig, side === "landlord" ? tr("Received By (Landlord)") : tr("Landlord Signature"))}
     </div>
   </div>`;
 }
@@ -119,7 +121,7 @@ function copy(r: BulkReceipt, signatureUrl: string | null, side: "landlord" | "t
 function receiptHtml(r: BulkReceipt, signatureUrl: string | null, layout: ReceiptLayout, lang: "en" | "bn"): string {
   if (layout === "tenant") return `<div class="receipt">${copy(r, signatureUrl, "tenant", lang)}</div>`;
   return `<div class="receipt dual">${copy(r, signatureUrl, "landlord", lang)}
-    <div class="cut">✂<br>- - -<br>- - -<br>✂</div>
+    <div class="cut">✂</div>
     ${copy(r, signatureUrl, "tenant", lang)}</div>`;
 }
 

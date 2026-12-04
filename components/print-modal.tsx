@@ -133,7 +133,7 @@ export function PrintModal({
     >
       <div className="space-y-4">
         <div className="overflow-hidden rounded-xl border border-line/[0.08] bg-white">
-          <iframe ref={iframeRef} srcDoc={html} title={title} className="h-[58vh] w-full" />
+          <iframe ref={iframeRef} srcDoc={html} title={title} className="h-[70vh] w-full lg:h-[80vh]" />
         </div>
         {native && nativeNotice ? (
           <p className="rounded-xl border border-line/[0.08] bg-overlay/[0.03] px-4 py-3 text-center text-xs leading-relaxed text-muted">

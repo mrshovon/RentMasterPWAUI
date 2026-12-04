@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { FileText, Printer } from "lucide-react";
 import { rentMasterFetch } from "../lib/api-service";
 import { toast } from "./toast";
@@ -47,6 +47,14 @@ export function BulkReceiptGenerator({
 
   const invalidRange = Number(fromMonth) > Number(toMonth);
   const filteredTenants = propertyId ? tenants.filter((tn) => tn.property_id === propertyId) : tenants;
+  // Inline preview: the exact document that will print, without opening a second modal. Session
+  // state alone decides whether it exists, so changing Layout updates it immediately.
+  const previewHtml = useMemo(
+    () => payload?.receipts.length
+      ? buildBulkReceiptHtml(payload, lang === "bn" ? "bn" : "en", layout)
+      : "",
+    [payload, lang, layout],
+  );
 
   async function generate() {
     if (invalidRange) { toast.error(t("The start month must be before the end month.")); return; }
@@ -152,6 +160,19 @@ export function BulkReceiptGenerator({
           {t("Generate receipts")}
         </Button>
       </form>
+
+      {previewHtml && (
+        <div className="overflow-hidden rounded-xl border border-line/[0.08] bg-overlay/[0.02]">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+            <span className="text-xs font-semibold text-heading">{t("Preview")}</span>
+            <Button size="sm" variant="ghost" icon={Printer} onClick={printReceipts}>
+              {t("Print / save PDF")}
+            </Button>
+          </div>
+          <iframe srcDoc={previewHtml} title={t("Rent receipts")}
+            className="h-[70vh] w-full bg-white lg:h-[80vh]" />
+        </div>
+      )}
 
       {payload && (
         <p className="text-sm text-muted">
