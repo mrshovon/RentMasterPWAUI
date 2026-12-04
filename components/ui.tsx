@@ -718,15 +718,20 @@ export function Modal({
   children,
   size = "md",
   dismissible = true,
+  headerClassName,
+  bodyClassName,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   subtitle?: string;
   children: ReactNode;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "xl";
   /** false = no close button at all, so the dialog cannot be dismissed (e.g. maintenance). */
   dismissible?: boolean;
+  /** Escape hatch for a dense caller (e.g. the print preview) — defaults are unchanged. */
+  headerClassName?: string;
+  bodyClassName?: string;
 }) {
   const t = useT();
   // Portal to <body> so the modal escapes any transformed ancestor (e.g. the
@@ -759,10 +764,10 @@ export function Modal({
           className={cn(
             "flex w-full animate-scale-in flex-col overflow-hidden rounded-t-3xl border border-line/[0.1] bg-surface shadow-2xl",
             "max-h-[calc(100dvh-var(--safe-t)-var(--safe-b))] sm:max-h-[calc(100dvh-2rem-var(--safe-t)-var(--safe-b))] sm:rounded-2xl",
-            size === "lg" ? "sm:max-w-2xl" : "sm:max-w-md"
+            size === "xl" ? "sm:max-w-4xl lg:max-w-5xl" : size === "lg" ? "sm:max-w-2xl" : "sm:max-w-md"
           )}
         >
-          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line/[0.08] p-5">
+          <div className={cn("flex shrink-0 items-start justify-between gap-4 border-b border-line/[0.08] p-5", headerClassName)}>
             <div>
               <h2 className="text-lg font-bold text-heading">{t(title)}</h2>
               {subtitle && <p className="mt-0.5 text-xs text-muted">{t(subtitle)}</p>}
@@ -778,7 +783,7 @@ export function Modal({
             )}
           </div>
           <div
-            className="flex-1 overflow-y-auto p-5"
+            className={cn("flex-1 overflow-y-auto p-5", bodyClassName)}
             // Clears the phone's gesture bar so the last control in a bottom sheet stays tappable.
             style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}
           >

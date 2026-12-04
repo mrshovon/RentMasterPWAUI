@@ -127,33 +127,40 @@ export function PrintModal({
     <Modal
       open={open}
       onClose={onClose}
-      size="lg"
+      size="xl"
       title={title}
       subtitle={subtitle || (native ? "Save it to this device to print." : "Print it, or download a copy.")}
+      headerClassName="px-4 py-3"
+      // The preview scrolls, the header and the action bar do not. Without this the Print and
+      // Download buttons sat below the fold of the iframe's own scroll area on short screens.
+      bodyClassName="min-h-0 overflow-hidden p-0"
     >
-      <div className="space-y-4">
-        <div className="overflow-hidden rounded-xl border border-line/[0.08] bg-white">
-          <iframe ref={iframeRef} srcDoc={html} title={title} className="h-[70vh] w-full lg:h-[80vh]" />
-        </div>
-        {native && nativeNotice ? (
-          <p className="rounded-xl border border-line/[0.08] bg-overlay/[0.03] px-4 py-3 text-center text-xs leading-relaxed text-muted">
-            {t(nativeNotice)}
-          </p>
-        ) : (
-          <div className="grid grid-cols-2 gap-2">
-            <Button icon={Printer} onClick={printDoc} loading={native && busy}>
-              {native ? t("Save & print") : t("Print")}
-            </Button>
-            <Button icon={Download} variant="secondary" onClick={downloadDoc} loading={native && busy}>
-              {t("Download")}
-            </Button>
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-overlay/[0.02] p-3">
+          <div className="mx-auto max-w-[980px] overflow-hidden rounded-lg border border-line/[0.08] bg-white">
+            <iframe ref={iframeRef} srcDoc={html} title={title}
+              className="h-full min-h-[520px] w-full" />
           </div>
-        )}
-        {!native && (
-          <p className="text-center text-[11px] text-subtle">
-            {t("Your browser's print dialog can also save this as a PDF.")}
-          </p>
-        )}
+        </div>
+        <div className="shrink-0 border-t border-line/[0.08] bg-surface px-4 py-3">
+          {native && nativeNotice ? (
+            <p className="text-center text-xs leading-relaxed text-muted">{t(nativeNotice)}</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <Button icon={Printer} onClick={printDoc} loading={native && busy}>
+                {native ? t("Save & print") : t("Print")}
+              </Button>
+              <Button icon={Download} variant="secondary" onClick={downloadDoc} loading={native && busy}>
+                {t("Download")}
+              </Button>
+            </div>
+          )}
+          {!native && (
+            <p className="mt-2 text-center text-[11px] text-subtle">
+              {t("Your browser's print dialog can also save this as a PDF.")}
+            </p>
+          )}
+        </div>
       </div>
     </Modal>
   );

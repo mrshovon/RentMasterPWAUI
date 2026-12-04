@@ -1,3 +1,4 @@
+- The print preview now uses the full width on desktop, and its Print and Download buttons stay visible at the bottom.
 - Receipt books now preview on the same page, use tighter margins, and print without tenant signature lines or migration-only notes.
 - Owners can now print a blank rent receipt book for the year ahead or reprint recorded receipts, and tenants can print all their own receipts in one go.
 - Tenant reports now say when a month's bill was never generated, show the service-charge breakdown in the detailed report, and keep migration-only notes out of printed copies.
