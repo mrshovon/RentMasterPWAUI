@@ -50,6 +50,7 @@ import { openNoticeTarget } from "../../lib/notice-nav";
 import { OnboardingChecklist, type OnboardingStepView } from "../../components/onboarding-checklist";
 import { useOnboardingDismiss } from "../../lib/onboarding";
 import { HelpCard } from "../../components/help-card";
+import { TenantReportsTab } from "../../components/tenant-reports-tab";
 import { PayToSettingsCard } from "../../components/pay-to-settings-card";
 import { DataTable } from "../../components/data-table";
 import {
@@ -327,6 +328,7 @@ export default function OwnerDashboard() {
     // the tab would be an empty screen asking to be understood.
     ...(plan?.building ? [{ key: "service-charge", label: t("Service charge"), icon: ReceiptText }] : []),
     { key: "plan", label: t("Plan"), icon: Gem },
+    { key: "reports", label: t("Reports"), icon: FileText },
     { key: "support", label: t("Support"), icon: LifeBuoy, badge: metrics.openSupport },
     { key: "settings", label: t("Settings"), icon: Settings },
   ];
@@ -638,6 +640,8 @@ export default function OwnerDashboard() {
       )}
 
       {tab === "service-charge" && <ServiceChargeTab />}
+
+      {tab === "reports" && <TenantReportsTab properties={properties} tenants={tenants} />}
 
       {tab === "support" && (
         <SupportTab tickets={tickets} onCreate={() => setTicketOpen(true)} />

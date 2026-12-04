@@ -99,6 +99,66 @@ export interface BillingPayment {
   created_at: string;
 }
 
+// ---- Active tenant reports --------------------------------------------------------------
+export type TenantReportMonthStatus = "N/A" | "Not Billed" | "Upcoming" | "Paid" | "Partial" | "Due";
+
+export interface TenantReportPayment {
+  id: string;
+  date: string;       // YYYY-MM-DD
+  amount: number;
+  method: string;
+  note: string | null;
+}
+
+export interface TenantReportMonth {
+  monthKey: string;   // YYYY-MM
+  billed: number;
+  paid: number;
+  due: number;
+  status: TenantReportMonthStatus;
+  payments: TenantReportPayment[];
+  installmentCount: number;
+}
+
+export interface TenantReportKpis {
+  totalCollected: number;
+  totalDue: number;
+  numberOfDues: number;
+  numberOfPartialPayments: number;
+  amountToCollect: number;
+}
+
+export interface TenantReportTenant {
+  header: {
+    tenantId: string;
+    name: string | null;
+    phone: string | null;
+    nid: string | null;
+    propertyId: string;
+    propertyName: string | null;
+    flatNo: string | null;
+    address: string | null;
+    moveInDate: string | null;
+    monthlyRent: number;
+    advanceAmount: number;
+  };
+  kpis: TenantReportKpis;
+  months: TenantReportMonth[];
+}
+
+export interface TenantReport {
+  success: boolean;
+  filters: {
+    kind: "summary" | "details";
+    year: number;
+    fromMonth: number;
+    toMonth: number;
+    propertyId: string;
+    tenantId: string;
+  };
+  tenants: TenantReportTenant[];
+}
+
 export interface MaintenanceLog {
   id: string;
   property_id: string;
