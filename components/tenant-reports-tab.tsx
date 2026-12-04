@@ -107,9 +107,6 @@ export function TenantReportsTab({
       <PageHeader
         title="Active tenant reports"
         subtitle="Rent collected and balances for assigned tenants, month by month."
-        action={report ? (
-          <Button variant="secondary" icon={Printer} onClick={printReport}>{t("Print report")}</Button>
-        ) : undefined}
       />
 
       <BulkReceiptGenerator audience="landlord" properties={properties} tenants={tenants} />
@@ -160,9 +157,15 @@ export function TenantReportsTab({
               </Select>
             </Field>
           </div>
-          <Button type="submit" icon={FileText} loading={loading} disabled={invalidRange}>
-            {t("Generate report")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" icon={FileText} loading={loading} disabled={invalidRange}>
+              {t("Generate report")}
+            </Button>
+            <Button type="button" variant="secondary" icon={Printer} onClick={printReport}
+              disabled={!report || report.tenants.length === 0}>
+              {t("Print report")}
+            </Button>
+          </div>
         </form>
       </Card>
 

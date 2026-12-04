@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileText, Printer } from "lucide-react";
+import { FileText, Printer, X } from "lucide-react";
 import { rentMasterFetch } from "../lib/api-service";
 import { toast } from "./toast";
 import { useT, useLang } from "../lib/i18n";
@@ -44,6 +44,8 @@ export function BulkReceiptGenerator({
   const [payload, setPayload] = useState<BulkReceiptPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [printing, setPrinting] = useState<{ html: string; title: string; fileName: string } | null>(null);
+  // The full-page preview pushes the rest of the Reports section down, so it is collapsible.
+  const [showPreview, setShowPreview] = useState(true);
 
   const invalidRange = Number(fromMonth) > Number(toMonth);
   const filteredTenants = propertyId ? tenants.filter((tn) => tn.property_id === propertyId) : tenants;
@@ -68,6 +70,7 @@ export function BulkReceiptGenerator({
         qs.set("tenant_id", tenantId);
       }
       setPayload(await rentMasterFetch<BulkReceiptPayload>(`/api/admin/bulk-receipts?${qs}`));
+      setShowPreview(true); // a fresh report is worth looking at, but can then be collapsed
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -91,9 +94,6 @@ export function BulkReceiptGenerator({
         subtitle={isTenant
           ? t("Print or save all of your rent receipts for a period in one go.")
           : t("Pre-print a blank receipt book, or reprint recorded receipts for your tenants.")}
-        action={payload && payload.receipts.length > 0 ? (
-          <Button variant="secondary" icon={Printer} onClick={printReceipts}>{t("Print / save PDF")}</Button>
-        ) : undefined}
       />
 
       <form onSubmit={(e) => { e.preventDefault(); void generate(); }} className="space-y-4">
@@ -156,18 +156,34 @@ export function BulkReceiptGenerator({
           )}
         </div>
 
-        <Button type="submit" icon={FileText} loading={loading} disabled={invalidRange}>
-          {t("Generate receipts")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" icon={FileText} loading={loading} disabled={invalidRange}>
+            {t("Generate receipts")}
+          </Button>
+          <Button type="button" variant="secondary" icon={Printer} onClick={printReceipts}
+            disabled={!payload?.receipts.length}>
+            {t("Print / save PDF")}
+          </Button>
+          {!showPreview && previewHtml && (
+            <Button type="button" variant="ghost" onClick={() => setShowPreview(true)}>
+              {t("Show preview")}
+            </Button>
+          )}
+        </div>
       </form>
 
-      {previewHtml && (
+      {previewHtml && showPreview && (
         <div className="overflow-hidden rounded-xl border border-line/[0.08] bg-overlay/[0.02]">
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
             <span className="text-xs font-semibold text-heading">{t("Preview")}</span>
-            <Button size="sm" variant="ghost" icon={Printer} onClick={printReceipts}>
-              {t("Print / save PDF")}
-            </Button>
+            <div className="flex flex-wrap gap-1.5">
+              <Button size="sm" variant="ghost" icon={X} onClick={() => setShowPreview(false)}>
+                {t("Hide preview")}
+              </Button>
+              <Button size="sm" variant="ghost" icon={Printer} onClick={printReceipts}>
+                {t("Print / save PDF")}
+              </Button>
+            </div>
           </div>
           <iframe srcDoc={previewHtml} title={t("Rent receipts")}
             className="h-[70vh] w-full bg-white lg:h-[80vh]" />

@@ -1701,6 +1701,8 @@ export const bn: Record<string, string> = {
   "Total due": "মোট বকেয়া",
 
   // ---------------------------------------------------------------- bulk rent receipts
+  "Show preview": "প্রিভিউ দেখান",
+  "Hide preview": "প্রিভিউ লুকান",
   "Bulk rent receipts": "একাধিক ভাড়ার রিসিট",
   "My rent receipts": "আমার ভাড়ার রিসিট",
   "Your rent receipts": "আপনার ভাড়ার রিসিট",
