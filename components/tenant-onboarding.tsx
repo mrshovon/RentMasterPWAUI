@@ -13,7 +13,7 @@ import {
   Alert, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Select, TextArea, TextInput,
 } from "./ui";
 import type {
-  OnboardingItem, OnboardingResponse, OnboardingStatus, Tenant, TenantProfile,
+  OnboardingItem, OnboardingResponse, OnboardingStatus, OnboardingTemplate, Tenant, TenantProfile,
 } from "../types/api";
 
 // =====================================================================================
@@ -58,6 +58,10 @@ export function TenantOnboarding({
   const [showCreate, setShowCreate] = useState(false);
   const [newItems, setNewItems] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const [saveAsTemplate, setSaveAsTemplate] = useState("");
+  const [editingTemplate, setEditingTemplate] = useState<OnboardingTemplate | null>(null);
+  const [editTplName, setEditTplName] = useState("");
+  const [editTplItems, setEditTplItems] = useState("");
   const [activeItem, setActiveItem] = useState<OnboardingItem | null>(null);
   const [submissionType, setSubmissionType] = useState<"file" | "physical_handover">("file");
   const [reason, setReason] = useState("");
@@ -93,14 +97,14 @@ export function TenantOnboarding({
   };
 
   async function createChecklist() {
-    if (!tenantId || !newItems.trim() && !templateId) {
-      toast.error(t("Choose a template or enter item titles.")); return;
-    }
+    if (!tenantId) { toast.error(t("Choose a tenant first.")); return; }
     try {
       setCreating(true);
       const body: Record<string, unknown> = { tenant_id: tenantId };
       if (newItems.trim()) body.items = newItems.split(/\n+/).map((s) => s.trim()).filter(Boolean);
       else if (templateId) body.template_id = templateId;
+      // Blank + no template intentionally omits both, so the backend applies DEFAULT_TEMPLATE_ITEMS.
+      if (saveAsTemplate.trim()) body.save_as_template = saveAsTemplate.trim();
       const res = await rentMasterFetch<{ created: number }>("/api/admin/onboarding", {
         method: "POST", body: JSON.stringify(body),
       });
@@ -108,9 +112,48 @@ export function TenantOnboarding({
       setShowCreate(false);
       setNewItems("");
       setTemplateId("");
+      setSaveAsTemplate("");
       await load();
     } catch (e: any) { toast.error(e.message); }
     finally { setCreating(false); }
+  }
+
+  function openEditTemplate(tpl: OnboardingTemplate) {
+    setEditingTemplate(tpl);
+    setEditTplName(tpl.name);
+    setEditTplItems((tpl.items || []).join("\n"));
+  }
+
+  async function saveEditedTemplate() {
+    if (!editingTemplate) return;
+    try {
+      setBusy(true);
+      await rentMasterFetch(`/api/admin/onboarding/templates/${editingTemplate.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: editTplName,
+          items: editTplItems.split(/\n+/).map((s) => s.trim()).filter(Boolean),
+        }),
+      });
+      toast.success(t("Template saved."));
+      setEditingTemplate(null);
+      await load();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteTemplate(tpl: OnboardingTemplate) {
+    if (!(await confirmDialog({
+      title: t("Delete template?"),
+      message: t("Delete {0}? Existing tenant checklists are not affected.").replace("{0}", tpl.name),
+      confirmLabel: t("Delete"),
+      danger: true,
+    }))) return;
+    try {
+      await rentMasterFetch(`/api/admin/onboarding/templates/${tpl.id}`, { method: "DELETE" });
+      toast.success(t("Template deleted."));
+      await load();
+    } catch (e: any) { toast.error(e.message); }
   }
 
   function openSubmit(item: OnboardingItem) {
@@ -223,7 +266,28 @@ export function TenantOnboarding({
                 <TextArea rows={5} value={newItems} onChange={(e) => setNewItems(e.target.value)}
                   placeholder={t("One item per line")} />
               </Field>
+              <Field label="Save as template" hint={t("Optional — name this item list for future tenants.")}>
+                <TextInput value={saveAsTemplate} onChange={(e) => setSaveAsTemplate(e.target.value)}
+                  placeholder={t("e.g. Standard apartment handover")} />
+              </Field>
               <Button loading={creating} onClick={createChecklist}>{t("Create checklist")}</Button>
+            </div>
+          )}
+
+          {(data?.templates?.length || 0) > 0 && (
+            <div className="mt-5 border-t border-line/[0.08] pt-4">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted">{t("Saved templates")}</h3>
+              <div className="mt-2 space-y-1.5">
+                {data!.templates.map((tpl) => (
+                  <div key={tpl.id}
+                    className="flex flex-wrap items-center gap-2 rounded-lg bg-overlay/[0.03] px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-fg">{tpl.name}</span>
+                    <span className="text-xs text-subtle">{tpl.items.length} {t("items")}</span>
+                    <Button size="sm" variant="ghost" onClick={() => openEditTemplate(tpl)}>{t("Edit")}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => deleteTemplate(tpl)}>{t("Delete")}</Button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </Card>
@@ -335,6 +399,19 @@ export function TenantOnboarding({
             )}
           </div>
         )}
+      </Modal>
+
+      <Modal open={!!editingTemplate} onClose={() => setEditingTemplate(null)} title={t("Edit template")}>
+        <div className="space-y-4">
+          <Field label="Template name" required>
+            <TextInput value={editTplName} onChange={(e) => setEditTplName(e.target.value)} />
+          </Field>
+          <Field label="One item per line">
+            <TextArea rows={6} value={editTplItems} onChange={(e) => setEditTplItems(e.target.value)} />
+          </Field>
+          <Button loading={busy} disabled={!editTplName.trim() || !editTplItems.trim()}
+            onClick={saveEditedTemplate}>{t("Save template")}</Button>
+        </div>
       </Modal>
 
       <PrintModal
