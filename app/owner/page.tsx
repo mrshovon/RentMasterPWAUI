@@ -7,6 +7,7 @@ import {
   CheckCircle2, Send, Circle, Inbox, Pencil, DoorOpen, FileText, Trash2, Upload, Download, X, History,
   Receipt, PenLine, Gem, Crown, Sparkles, ArrowUpCircle, Infinity as InfinityIcon, CalendarClock, Copy, RotateCcw,
   LifeBuoy, MessageSquare, Lock, Settings, MessageCircle, HardHat, Wallet, Info, Share2, CreditCard,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { rentMasterFetch, uploadFile } from "../../lib/api-service";
@@ -51,6 +52,7 @@ import { OnboardingChecklist, type OnboardingStepView } from "../../components/o
 import { useOnboardingDismiss } from "../../lib/onboarding";
 import { HelpCard } from "../../components/help-card";
 import { TenantReportsTab } from "../../components/tenant-reports-tab";
+import { TenantOnboarding } from "../../components/tenant-onboarding";
 import { PayToSettingsCard } from "../../components/pay-to-settings-card";
 import { DataTable } from "../../components/data-table";
 import {
@@ -329,6 +331,7 @@ export default function OwnerDashboard() {
     ...(plan?.building ? [{ key: "service-charge", label: t("Service charge"), icon: ReceiptText }] : []),
     { key: "plan", label: t("Plan"), icon: Gem },
     { key: "reports", label: t("Reports"), icon: FileText },
+    { key: "onboarding", label: t("Onboarding"), icon: ClipboardList },
     { key: "support", label: t("Support"), icon: LifeBuoy, badge: metrics.openSupport },
     { key: "settings", label: t("Settings"), icon: Settings },
   ];
@@ -642,6 +645,8 @@ export default function OwnerDashboard() {
       {tab === "service-charge" && <ServiceChargeTab />}
 
       {tab === "reports" && <TenantReportsTab properties={properties} tenants={tenants} />}
+
+      {tab === "onboarding" && <TenantOnboarding audience="owner" tenants={tenants} />}
 
       {tab === "support" && (
         <SupportTab tickets={tickets} onCreate={() => setTicketOpen(true)} />

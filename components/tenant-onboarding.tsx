@@ -1,0 +1,349 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, ClipboardList, Printer, RefreshCw, Upload } from "lucide-react";
+import { rentMasterFetch, uploadFile } from "../lib/api-service";
+import { toast } from "./toast";
+import { confirmDialog } from "./confirm";
+import { useT } from "../lib/i18n";
+import { formatDate } from "../lib/format";
+import { buildHandoverHtml } from "../lib/onboarding-handover-print";
+import { PrintModal } from "./print-modal";
+import {
+  Alert, Badge, Button, Card, EmptyState, Field, Modal, PageHeader, Select, TextArea, TextInput,
+} from "./ui";
+import type {
+  OnboardingItem, OnboardingResponse, OnboardingStatus, Tenant, TenantProfile,
+} from "../types/api";
+
+// =====================================================================================
+// TENANT ONBOARDING CHECKLIST & DOCUMENT HANDOVER
+//
+// One component for both roles, with strictly server-scoped data:
+//   owner    -> tenant picker, create checklist (defaults/template/custom), confirm or
+//               re-request (also on confirmed items), print handover summary.
+//   tenant   -> own items only, upload a file or mark physical handover, request confirmation.
+// Reuses existing uploadFile, rentMasterFetch, toast, confirmDialog, PrintModal.
+// =====================================================================================
+
+function tone(s: OnboardingStatus) {
+  switch (s) {
+    case "confirmed": return "emerald" as const;
+    case "submitted": return "cyan" as const;
+    case "rerequested": return "rose" as const;
+    default: return "amber" as const;
+  }
+}
+
+function statusLabel(t: (s: string) => string, s: OnboardingStatus): string {
+  return t(s === "pending" ? "Pending" : s === "submitted" ? "Awaiting confirmation"
+    : s === "confirmed" ? "Confirmed" : "Re-requested");
+}
+
+export function TenantOnboarding({
+  audience, tenants = [], profile = null, property = null, owner = null,
+}: {
+  audience: "owner" | "tenant";
+  tenants?: Tenant[];
+  profile?: TenantProfile["tenant"] | null;
+  property?: TenantProfile["property"] | null;
+  owner?: TenantProfile["owner"] | null;
+}) {
+  const t = useT();
+  const isTenant = audience === "tenant";
+  const [selectedTenant, setSelectedTenant] = useState("");
+  const [data, setData] = useState<OnboardingResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [newItems, setNewItems] = useState("");
+  const [templateId, setTemplateId] = useState("");
+  const [activeItem, setActiveItem] = useState<OnboardingItem | null>(null);
+  const [submissionType, setSubmissionType] = useState<"file" | "physical_handover">("file");
+  const [reason, setReason] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [printing, setPrinting] = useState<{ html: string; fileName: string } | null>(null);
+
+  const tenantId = isTenant ? undefined : selectedTenant;
+
+  const load = useCallback(async () => {
+    if (!isTenant && !tenantId) { setData(null); return; }
+    try {
+      setLoading(true);
+      const qs = tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : "";
+      setData(await rentMasterFetch<OnboardingResponse>(`/api/admin/onboarding${qs}`));
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [isTenant, tenantId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const currentTenant = tenants.find((tn) => tn.id === selectedTenant) || null;
+  const handoverContext = {
+    tenantName: isTenant ? (profile?.name || null) : (currentTenant?.name || null),
+    phone: isTenant ? (profile?.phone || null) : (currentTenant?.phone || null),
+    propertyName: isTenant ? (property?.name || null) : (currentTenant?.properties?.name || null),
+    flatNo: isTenant ? (property?.flat_no || null) : null,
+    ownerName: isTenant ? (owner?.name || null) : null,
+    ownerPhone: isTenant ? (owner?.phone || null) : null,
+  };
+
+  async function createChecklist() {
+    if (!tenantId || !newItems.trim() && !templateId) {
+      toast.error(t("Choose a template or enter item titles.")); return;
+    }
+    try {
+      setCreating(true);
+      const body: Record<string, unknown> = { tenant_id: tenantId };
+      if (newItems.trim()) body.items = newItems.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      else if (templateId) body.template_id = templateId;
+      const res = await rentMasterFetch<{ created: number }>("/api/admin/onboarding", {
+        method: "POST", body: JSON.stringify(body),
+      });
+      toast.success(t("{0} checklist item(s) added").replace("{0}", String(res.created ?? 0)));
+      setShowCreate(false);
+      setNewItems("");
+      setTemplateId("");
+      await load();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setCreating(false); }
+  }
+
+  function openSubmit(item: OnboardingItem) {
+    setActiveItem(item);
+    setSubmissionType("file");
+    setFile(null);
+    setReason("");
+  }
+
+  async function submitItem() {
+    if (!activeItem) return;
+    if (submissionType === "file" && !file) { toast.error(t("Choose a file first.")); return; }
+    try {
+      setBusy(true);
+      let fileUrl: string | undefined;
+      if (file) fileUrl = await uploadFile(file, { folder: "documents" });
+      await rentMasterFetch(`/api/admin/onboarding/${activeItem.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "submit", submissionType,
+          ...(fileUrl ? { fileUrl, fileName: file?.name } : {}),
+          ...(reason.trim() ? { note: reason.trim() } : {}),
+        }),
+      });
+      toast.success(t("Submitted for owner confirmation."));
+      setActiveItem(null);
+      await load();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function confirmItem(item: OnboardingItem) {
+    if (!(await confirmDialog({
+      title: t("Confirm receipt?"),
+      message: t("Confirm that {0} has been received? It will be timestamped and locked.")
+        .replace("{0}", item.title),
+      confirmLabel: t("Confirm"),
+    }))) return;
+    await runOwnerPatch(item.id, "confirm");
+  }
+
+  async function runOwnerPatch(id: string, action: "confirm" | "rerequest", note = "") {
+    try {
+      setBusy(true);
+      await rentMasterFetch(`/api/admin/onboarding/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action, ...(note ? (action === "rerequest" ? { reason: note } : { note }) : {}) }),
+      });
+      toast.success(t(action === "confirm" ? "Item confirmed and locked." : "Re-requested."));
+      setActiveItem(null);
+      await load();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+
+  function printHandover() {
+    if (!data) return;
+    setPrinting({
+      html: buildHandoverHtml(data, handoverContext),
+      fileName: `document-handover-${handoverContext.tenantName || "tenant"}`,
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={isTenant ? t("Onboarding & documents") : t("Tenant onboarding")}
+        subtitle={isTenant
+          ? t("Submit the documents your owner asked for and track their confirmation.")
+          : t("Assign a checklist, confirm received documents, or re-request a fresh copy.")}
+        action={!isTenant && data && data.items.length > 0 ? (
+          <Button variant="secondary" icon={Printer} onClick={printHandover}>
+            {t("Handover summary")}
+          </Button>
+        ) : undefined}
+      />
+
+      {!isTenant && (
+        <Card className="p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Active tenant">
+              <Select value={selectedTenant} onChange={(e) => setSelectedTenant(e.target.value)}>
+                <option value="">{t("Choose a tenant…")}</option>
+                {tenants.filter((tn) => tn.property_id).map((tn) => (
+                  <option key={tn.id} value={tn.id}>{tn.name || tn.phone}</option>
+                ))}
+              </Select>
+            </Field>
+            {selectedTenant && (
+              <div className="flex items-end gap-2">
+                <Button icon={ClipboardList} onClick={() => setShowCreate((v) => !v)}>
+                  {t("Add checklist items")}
+                </Button>
+              </div>
+            )}
+          </div>
+          {showCreate && selectedTenant && (
+            <div className="mt-4 space-y-3 rounded-xl border border-line/[0.08] bg-overlay/[0.02] p-4">
+              {(data?.templates?.length || 0) > 0 && (
+                <Field label="Reusable template">
+                  <Select value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+                    <option value="">{t("Custom / built-in defaults")}</option>
+                    {data!.templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+              <Field label="Custom items" hint={t("One item per line. Leave blank to use the built-in defaults.")}>
+                <TextArea rows={5} value={newItems} onChange={(e) => setNewItems(e.target.value)}
+                  placeholder={t("One item per line")} />
+              </Field>
+              <Button loading={creating} onClick={createChecklist}>{t("Create checklist")}</Button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {data && data.provisioned === false && (
+        <Alert>{t("Onboarding checklists are not set up yet. Run ADD_ONBOARDING_CHECKLIST.sql first.")}</Alert>
+      )}
+
+      {loading && <Card className="p-8 text-center text-sm text-muted">{t("Loading…")}</Card>}
+
+      {data?.provisioned !== false && !loading && (!data || data.items.length === 0) && (
+        <EmptyState icon={ClipboardList} title={t("No checklist items yet")}
+          hint={isTenant
+            ? t("Your owner has not assigned any onboarding documents yet.")
+            : t("Choose a tenant above to create their onboarding checklist.")} />
+      )}
+
+      {data?.items.map((item) => {
+        const history = data.history.filter((h) => h.item_id === item.id);
+        return (
+          <Card key={item.id} className="space-y-2 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-heading">{item.title}</h3>
+                <p className="text-xs text-subtle">
+                  {t("Version")} {item.version} · {t(item.submission_type === "file" ? "File uploaded" : "Physical handover")}
+                  {item.submitted_at ? ` · ${formatDate(item.submitted_at)}` : ""}
+                  {item.confirmed_at ? ` · ${t("Confirmed")} ${formatDate(item.confirmed_at)}` : ""}
+                </p>
+              </div>
+              <Badge tone={tone(item.status)}>{statusLabel(t, item.status)}</Badge>
+            </div>
+
+            {item.file_url && (
+              <a href={item.file_url} target="_blank" rel="noreferrer"
+                className="inline-block text-xs font-semibold text-primary underline">
+                {item.file_name || t("View file")}
+              </a>
+            )}
+            {item.rerequest_reason && (
+              <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
+                {t("Re-request reason")}: {item.rerequest_reason}
+              </p>
+            )}
+            {item.note && <p className="text-xs text-muted">{item.note}</p>}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {isTenant && item.status !== "confirmed" && (
+                <Button size="sm" icon={Upload} onClick={() => openSubmit(item)}>
+                  {t("Submit document")}
+                </Button>
+              )}
+              {!isTenant && (item.status === "submitted" || item.status === "rerequested") && (
+                <Button size="sm" icon={CheckCircle2} loading={busy}
+                  onClick={() => confirmItem(item)}>{t("Confirm")}</Button>
+              )}
+              {!isTenant && item.status !== "pending" && (
+                <Button size="sm" variant="secondary" icon={RefreshCw}
+                  onClick={() => { setActiveItem(item); setReason(""); }}>
+                  {t("Re-request")}
+                </Button>
+              )}
+            </div>
+            {history.length > 1 && (
+              <p className="text-[11px] text-subtle">{history.length} {t("history entries")}</p>
+            )}
+          </Card>
+        );
+      })}
+
+      <Modal open={!!activeItem} onClose={() => setActiveItem(null)}
+        title={activeItem ? (isTenant ? t("Submit document") : t("Re-request item")) : ""}>
+        {activeItem && (
+          <div className="space-y-4">
+            <p className="text-sm font-semibold text-heading">{activeItem.title}</p>
+            {isTenant ? (
+              <>
+                <Field label="Submission type">
+                  <Select value={submissionType}
+                    onChange={(e) => setSubmissionType(e.target.value as "file" | "physical_handover")}>
+                    <option value="file">{t("Upload a file")}</option>
+                    <option value="physical_handover">{t("Physical handover")}</option>
+                  </Select>
+                </Field>
+                {submissionType === "file" && (
+                  <Field label="File" hint={t("PDF or image, up to 8MB.")}>
+                    <input type="file" accept="image/*,application/pdf"
+                      onChange={(e) => setFile(e.target.files?.[0] || null)}
+                      className="field-input" />
+                  </Field>
+                )}
+                <Field label="Note" hint={t("Optional — anything that helps your owner check this.")}>
+                  <TextArea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </Field>
+                <Button loading={busy} onClick={submitItem}>{t("Send for confirmation")}</Button>
+              </>
+            ) : (
+              <>
+                <Field label="Reason for re-request" required
+                  hint={t("The tenant sees this reason and can submit a new version.")}>
+                  <TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </Field>
+                <Button loading={busy} disabled={!reason.trim()}
+                  onClick={() => runOwnerPatch(activeItem.id, "rerequest", reason.trim())}>
+                  {t("Re-request")}
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <PrintModal
+        open={!!printing}
+        onClose={() => setPrinting(null)}
+        html={printing?.html || ""}
+        title={t("Document handover summary")}
+        fileName={printing?.fileName}
+      />
+    </div>
+  );
+}

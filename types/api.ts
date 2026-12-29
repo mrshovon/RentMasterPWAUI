@@ -99,6 +99,65 @@ export interface BillingPayment {
   created_at: string;
 }
 
+// ---- Tenant onboarding checklist & document handover ------------------------------------
+export type OnboardingStatus = "pending" | "submitted" | "confirmed" | "rerequested";
+export type OnboardingSubmissionType = "file" | "physical_handover";
+
+export interface OnboardingItem {
+  id: string;
+  owner_id: string;
+  tenant_id: string;
+  title: string;
+  submission_type: OnboardingSubmissionType;
+  file_url: string | null;
+  file_name: string | null;
+  status: OnboardingStatus;
+  version: number;
+  rerequest_reason: string | null;
+  note: string | null;
+  submitted_at: string | null;
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+  rerequested_at: string | null;
+  rerequested_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OnboardingHistory {
+  id: string;
+  item_id: string;
+  tenant_id: string;
+  actor_id: string;
+  actor_role: string;
+  action: "created" | "submitted" | "confirmed" | "rerequested";
+  version: number;
+  submission_type: OnboardingSubmissionType | null;
+  file_url: string | null;
+  file_name: string | null;
+  note: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface OnboardingTemplate {
+  id: string;
+  owner_id: string;
+  name: string;
+  items: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OnboardingResponse {
+  success: boolean;
+  provisioned?: boolean;
+  items: OnboardingItem[];
+  history: OnboardingHistory[];
+  templates: OnboardingTemplate[];
+  defaults?: string[];
+}
+
 // ---- Bulk rent receipts / counterfoils ---------------------------------------------------
 export type BulkReceiptStatus = "Paid" | "Partial" | "Unpaid" | null;
 

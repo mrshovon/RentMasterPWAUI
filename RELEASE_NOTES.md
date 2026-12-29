@@ -1,3 +1,4 @@
+- Owners can now assign a tenant onboarding document checklist, confirm received items, and re-request a fresh copy with a reason; tenants can upload files or mark physical handover and print a bilingual handover summary.
 - Report print buttons now sit beside Generate, and the receipt preview can be hidden when it takes up too much space.
 - The print preview now uses the full width on desktop, and its Print and Download buttons stay visible at the bottom.
 - Receipt books now preview on the same page, use tighter margins, and print without tenant signature lines or migration-only notes.

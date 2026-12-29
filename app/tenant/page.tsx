@@ -5,7 +5,7 @@ import {
   LayoutDashboard, CreditCard, Wrench, Bell, Plus, TriangleAlert,
   Megaphone, ReceiptText, CircleDollarSign, Send, Upload, X, CheckCircle2,
   Home, MapPin, Phone, User, Wallet, CalendarClock, Info, Building2, Users,
-  FileText, Download, History, Receipt, Settings, type LucideIcon,
+  FileText, Download, History, Receipt, Settings, ClipboardList, type LucideIcon,
 } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { rentMasterFetch, uploadFile, ApiError } from "../../lib/api-service";
@@ -23,6 +23,7 @@ import { OnboardingChecklist, type OnboardingStepView } from "../../components/o
 import { useOnboardingDismiss } from "../../lib/onboarding";
 import { HelpCard } from "../../components/help-card";
 import { BulkReceiptGenerator } from "../../components/bulk-receipt-generator";
+import { TenantOnboarding } from "../../components/tenant-onboarding";
 import { formatCurrency, formatMonth, formatDate, ordinalDay } from "../../lib/format";
 import { DashboardShell, NavItem } from "../../components/shell";
 import { AttachmentStrip } from "../../components/attachments";
@@ -193,6 +194,7 @@ export default function TenantDashboard() {
     { key: "notices", label: t("Notices"), icon: Bell, badge: unreadCount },
     { key: "documents", label: t("Documents"), icon: FileText, badge: documents.length },
     { key: "reports", label: t("Reports"), icon: ReceiptText },
+    { key: "onboarding", label: t("Onboarding"), icon: ClipboardList },
     { key: "settings", label: t("Settings"), icon: Settings },
   ];
 
@@ -442,6 +444,11 @@ export default function TenantDashboard() {
         <BulkReceiptGenerator audience="tenant" />
       )}
 
+      {tab === "onboarding" && (
+        <TenantOnboarding audience="tenant" profile={profile?.tenant || null}
+          property={profile?.property || null} owner={profile?.owner || null} />
+      )}
+
       {tab === "settings" && (
         <div className="space-y-6">
           <PageHeader title="Settings" subtitle="Your profile and this device's preferences." />
@@ -603,6 +610,7 @@ function HomeTab({
     notices: { tone: "neutral", sub: t("From management") },
     documents: { tone: "primary", sub: t("Agreements & receipts") },
     reports: { tone: "neutral", sub: t("Your rent receipts") },
+    onboarding: { tone: "neutral", sub: t("Your documents") },
     settings: { tone: "neutral", sub: t("Preferences") },
   };
 
