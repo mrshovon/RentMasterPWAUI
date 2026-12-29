@@ -38,7 +38,7 @@ th{background:#f1f3f5;font-weight:700}thead{display:table-header-group}tr{page-b
 
 function statusLabel(s: OnboardingItem["status"]): string {
   return tr(s === "pending" ? "Pending" : s === "submitted" ? "Awaiting confirmation"
-    : s === "confirmed" ? "Confirmed" : "Re-requested");
+    : s === "confirmed" ? "Confirmed" : s === "deleted" ? "Deleted by owner" : "Re-requested");
 }
 
 function submissionLabel(s: OnboardingItem["submission_type"]): string {
@@ -71,7 +71,7 @@ export function buildHandoverHtml(
     list.push(h);
     byItem.set(h.item_id, list);
   }
-  const pending = items.filter((i) => i.status !== "confirmed");
+  const pending = items.filter((i) => i.status !== "confirmed" && i.status !== "deleted");
   const confirmed = items.filter((i) => i.status === "confirmed");
 
   const pendingEn = pending.length

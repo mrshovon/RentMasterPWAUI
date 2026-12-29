@@ -100,8 +100,10 @@ export interface BillingPayment {
 }
 
 // ---- Tenant onboarding checklist & document handover ------------------------------------
-export type OnboardingStatus = "pending" | "submitted" | "confirmed" | "rerequested";
+export type OnboardingStatus = "pending" | "submitted" | "confirmed" | "rerequested" | "deleted";
 export type OnboardingSubmissionType = "file" | "physical_handover";
+export type OnboardingHistoryAction = "created" | "submitted" | "confirmed" | "rerequested"
+  | "delete_requested" | "delete_approved" | "delete_rejected";
 
 export interface OnboardingItem {
   id: string;
@@ -120,6 +122,13 @@ export interface OnboardingItem {
   confirmed_by: string | null;
   rerequested_at: string | null;
   rerequested_by: string | null;
+  delete_requested: boolean;
+  delete_reason: string | null;
+  delete_requested_at: string | null;
+  deleted: boolean;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  delete_rejection_reason: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -130,7 +139,7 @@ export interface OnboardingHistory {
   tenant_id: string;
   actor_id: string;
   actor_role: string;
-  action: "created" | "submitted" | "confirmed" | "rerequested";
+  action: OnboardingHistoryAction;
   version: number;
   submission_type: OnboardingSubmissionType | null;
   file_url: string | null;
@@ -156,6 +165,18 @@ export interface OnboardingResponse {
   history: OnboardingHistory[];
   templates: OnboardingTemplate[];
   defaults?: string[];
+}
+
+export interface OnboardingDeleteRequest extends OnboardingItem {
+  tenantName: string | null;
+  tenantPhone: string | null;
+}
+
+export interface OnboardingSummary {
+  success: boolean;
+  provisioned?: boolean;
+  pendingCount: number;
+  deleteRequests: number;
 }
 
 // ---- Bulk rent receipts / counterfoils ---------------------------------------------------

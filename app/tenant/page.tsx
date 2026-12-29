@@ -24,6 +24,8 @@ import { useOnboardingDismiss } from "../../lib/onboarding";
 import { HelpCard } from "../../components/help-card";
 import { BulkReceiptGenerator } from "../../components/bulk-receipt-generator";
 import { TenantOnboarding } from "../../components/tenant-onboarding";
+import { OnboardingPendingBanner } from "../../components/onboarding-pending-banner";
+import { useOnboardingSummary } from "../../lib/onboarding-summary";
 import { formatCurrency, formatMonth, formatDate, ordinalDay } from "../../lib/format";
 import { DashboardShell, NavItem } from "../../components/shell";
 import { AttachmentStrip } from "../../components/attachments";
@@ -182,6 +184,7 @@ export default function TenantDashboard() {
     payments.filter((p) => p.ledger_id === ledgerId).sort((a, b) => a.paid_on.localeCompare(b.paid_on));
 
   // Badge shows what's NEW, not the lifetime total — cleared by opening the tab.
+  const { summary: onboardingSummary, refresh: refreshOnboarding } = useOnboardingSummary();
   const { unreadCount, markAllSeen } = useUnreadNotices(notices, tenantId && `tenant:${tenantId}`);
   useEffect(() => {
     if (tab === "notices") markAllSeen();
@@ -194,7 +197,8 @@ export default function TenantDashboard() {
     { key: "notices", label: t("Notices"), icon: Bell, badge: unreadCount },
     { key: "documents", label: t("Documents"), icon: FileText, badge: documents.length },
     { key: "reports", label: t("Reports"), icon: ReceiptText },
-    { key: "onboarding", label: t("Onboarding"), icon: ClipboardList },
+    { key: "onboarding", label: t("Onboarding"), icon: ClipboardList,
+      badge: onboardingSummary?.pendingCount || 0 },
     { key: "settings", label: t("Settings"), icon: Settings },
   ];
 
@@ -249,6 +253,7 @@ export default function TenantDashboard() {
       sidebarTop={profile ? <PropertySidebarCard profile={profile} /> : undefined}
     >
       {error && <div className="mb-6"><Alert>{error}</Alert></div>}
+      <OnboardingPendingBanner role="tenant" summary={onboardingSummary} />
 
       {tab === "overview" && (
         <HomeTab
@@ -446,7 +451,8 @@ export default function TenantDashboard() {
 
       {tab === "onboarding" && (
         <TenantOnboarding audience="tenant" profile={profile?.tenant || null}
-          property={profile?.property || null} owner={profile?.owner || null} />
+          property={profile?.property || null} owner={profile?.owner || null}
+          onChanged={refreshOnboarding} />
       )}
 
       {tab === "settings" && (

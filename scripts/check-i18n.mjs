@@ -71,6 +71,8 @@ const EXCLUDE = [
   // scope. ⚠️ The popup CONTENT it produces is bilingual, and the modal that shows that content to
   // real users (components/popup-carousel.tsx) is NOT excluded — its chrome is translated.
   "components/popup-list-editor.tsx",
+  // Rendered ONLY by app/admin/page.tsx — same super-admin console, English-only.
+  "components/admin-onboarding-deletes.tsx",
 ];
 
 // Props that the primitives in components/ui.tsx translate for their caller.

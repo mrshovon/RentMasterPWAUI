@@ -32,6 +32,7 @@ import { DashboardShell, NavItem } from "../../components/shell";
 import { AttachmentStrip } from "../../components/attachments";
 import { AppSettingsCard } from "../../components/app-settings-card";
 import { PopupListEditor } from "../../components/popup-list-editor";
+import { AdminOnboardingDeletes } from "../../components/admin-onboarding-deletes";
 // The legal editor previews through the REAL renderer and the REAL parser, so what an admin
 // approves is literally what /terms and /privacy will show. LEGAL_DOCS is the compiled fallback
 // the editor publishes when its textarea is left empty.
@@ -211,6 +212,7 @@ export default function AdminDashboard() {
     { key: "tickets", label: "Tickets", icon: LifeBuoy, badge: metrics.openTickets },
     { key: "messages", label: "Messages", icon: Mail, badge: metrics.newMessages },
     { key: "emails", label: "Emails", icon: Send },
+    { key: "onboarding-deletes", label: "Onboarding deletions", icon: Trash2 },
     { key: "reset-log", label: "Reset log", icon: KeyRound },
     { key: "logs", label: "Logs", icon: ScrollText },
     { key: "settings", label: "Settings", icon: Settings },
@@ -417,6 +419,8 @@ export default function AdminDashboard() {
       {tab === "messages" && <MessagesTab messages={messages} onOpen={setActiveMessage} />}
 
       {tab === "emails" && <EmailsTab owners={owners} />}
+
+      {tab === "onboarding-deletes" && <AdminOnboardingDeletes />}
 
       {tab === "reset-log" && <ResetLogTab resets={resets} />}
 

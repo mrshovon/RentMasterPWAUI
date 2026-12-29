@@ -53,6 +53,8 @@ import { useOnboardingDismiss } from "../../lib/onboarding";
 import { HelpCard } from "../../components/help-card";
 import { TenantReportsTab } from "../../components/tenant-reports-tab";
 import { TenantOnboarding } from "../../components/tenant-onboarding";
+import { OnboardingPendingBanner } from "../../components/onboarding-pending-banner";
+import { useOnboardingSummary } from "../../lib/onboarding-summary";
 import { PayToSettingsCard } from "../../components/pay-to-settings-card";
 import { DataTable } from "../../components/data-table";
 import {
@@ -306,6 +308,7 @@ export default function OwnerDashboard() {
 
   // Badge shows what's NEW — admin bulletins, and the row a tenant generates by flagging rent
   // as sent. Cleared by opening the tab.
+  const { summary: onboardingSummary, refresh: refreshOnboarding } = useOnboardingSummary();
   const { unreadCount, markAllSeen } = useUnreadNotices(
     notices,
     session?.userId && `owner:${session.userId}`,
@@ -331,7 +334,8 @@ export default function OwnerDashboard() {
     ...(plan?.building ? [{ key: "service-charge", label: t("Service charge"), icon: ReceiptText }] : []),
     { key: "plan", label: t("Plan"), icon: Gem },
     { key: "reports", label: t("Reports"), icon: FileText },
-    { key: "onboarding", label: t("Onboarding"), icon: ClipboardList },
+    { key: "onboarding", label: t("Onboarding"), icon: ClipboardList,
+      badge: (onboardingSummary?.pendingCount || 0) + (onboardingSummary?.deleteRequests || 0) },
     { key: "support", label: t("Support"), icon: LifeBuoy, badge: metrics.openSupport },
     { key: "settings", label: t("Settings"), icon: Settings },
   ];
@@ -531,6 +535,7 @@ export default function OwnerDashboard() {
       {error && <div className="mb-6"><Alert>{error}</Alert></div>}
 
       {plan && <PlanBanner plan={plan} onRenew={() => setTab("plan")} />}
+      <OnboardingPendingBanner role="owner" summary={onboardingSummary} />
 
       {/* Shown once per lifecycle transition, then acknowledged server-side. Mounted here rather
           than in app/layout.tsx because it is owner-only and needs the plan state. */}
@@ -646,7 +651,9 @@ export default function OwnerDashboard() {
 
       {tab === "reports" && <TenantReportsTab properties={properties} tenants={tenants} />}
 
-      {tab === "onboarding" && <TenantOnboarding audience="owner" tenants={tenants} />}
+      {tab === "onboarding" && (
+        <TenantOnboarding audience="owner" tenants={tenants} onChanged={refreshOnboarding} />
+      )}
 
       {tab === "support" && (
         <SupportTab tickets={tickets} onCreate={() => setTicketOpen(true)} />

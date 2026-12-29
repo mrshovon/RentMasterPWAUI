@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ClipboardList, Printer, RefreshCw, Upload } from "lucide-react";
+import { CheckCircle2, ClipboardList, Printer, RefreshCw, Trash2, Upload } from "lucide-react";
 import { rentMasterFetch, uploadFile } from "../lib/api-service";
 import { toast } from "./toast";
 import { confirmDialog } from "./confirm";
@@ -31,23 +31,26 @@ function tone(s: OnboardingStatus) {
     case "confirmed": return "emerald" as const;
     case "submitted": return "cyan" as const;
     case "rerequested": return "rose" as const;
+    case "deleted": return "slate" as const;
     default: return "amber" as const;
   }
 }
 
 function statusLabel(t: (s: string) => string, s: OnboardingStatus): string {
   return t(s === "pending" ? "Pending" : s === "submitted" ? "Awaiting confirmation"
-    : s === "confirmed" ? "Confirmed" : "Re-requested");
+    : s === "confirmed" ? "Confirmed" : s === "deleted" ? "Deleted by owner" : "Re-requested");
 }
 
 export function TenantOnboarding({
-  audience, tenants = [], profile = null, property = null, owner = null,
+  audience, tenants = [], profile = null, property = null, owner = null, onChanged,
 }: {
   audience: "owner" | "tenant";
   tenants?: Tenant[];
   profile?: TenantProfile["tenant"] | null;
   property?: TenantProfile["property"] | null;
   owner?: TenantProfile["owner"] | null;
+  /** Refreshes the dashboard's pending-onboarding badge and banner. */
+  onChanged?: () => void | Promise<void>;
 }) {
   const t = useT();
   const isTenant = audience === "tenant";
@@ -63,6 +66,8 @@ export function TenantOnboarding({
   const [editTplName, setEditTplName] = useState("");
   const [editTplItems, setEditTplItems] = useState("");
   const [activeItem, setActiveItem] = useState<OnboardingItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState<OnboardingItem | null>(null);
+  const [reasonForDelete, setReasonForDelete] = useState("");
   const [submissionType, setSubmissionType] = useState<"file" | "physical_handover">("file");
   const [reason, setReason] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -77,12 +82,13 @@ export function TenantOnboarding({
       setLoading(true);
       const qs = tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : "";
       setData(await rentMasterFetch<OnboardingResponse>(`/api/admin/onboarding${qs}`));
+      await onChanged?.();
     } catch (e: any) {
       toast.error(e.message);
     } finally {
       setLoading(false);
     }
-  }, [isTenant, tenantId]);
+  }, [isTenant, tenantId, onChanged]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -209,6 +215,27 @@ export function TenantOnboarding({
     finally { setBusy(false); }
   }
 
+  async function deleteAction(item: OnboardingItem, action: "request_delete" | "cancel_delete") {
+    const reason = action === "request_delete" ? reasonForDelete.trim() : "";
+    if (action === "request_delete" && !reason) {
+      toast.error(t("Give a reason for deleting this item.")); return;
+    }
+    try {
+      setBusy(true);
+      await rentMasterFetch(`/api/admin/onboarding/${item.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action, ...(reason ? { reason } : {}) }),
+      });
+      toast.success(t(action === "request_delete"
+        ? "Delete request sent for admin approval."
+        : "Delete request cancelled."));
+      setDeletingItem(null);
+      setReasonForDelete("");
+      await load();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+
   function printHandover() {
     if (!data) return;
     setPrinting({
@@ -306,58 +333,104 @@ export function TenantOnboarding({
             : t("Choose a tenant above to create their onboarding checklist.")} />
       )}
 
-      {data?.items.map((item) => {
-        const history = data.history.filter((h) => h.item_id === item.id);
-        return (
-          <Card key={item.id} className="space-y-2 p-5">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-heading">{item.title}</h3>
-                <p className="text-xs text-subtle">
-                  {t("Version")} {item.version} · {t(item.submission_type === "file" ? "File uploaded" : "Physical handover")}
-                  {item.submitted_at ? ` · ${formatDate(item.submitted_at)}` : ""}
-                  {item.confirmed_at ? ` · ${t("Confirmed")} ${formatDate(item.confirmed_at)}` : ""}
-                </p>
+      {(isTenant ? (data?.items || []) : (data?.items || []).filter((i) => !i.deleted && i.status !== "deleted"))
+        .map((item) => {
+          const submissions = (data?.history || [])
+            .filter((h) => h.item_id === item.id && h.action === "submitted").length;
+          return (
+            <Card key={item.id} className="space-y-2 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-heading">{item.title}</h3>
+                  <p className="text-xs text-subtle">
+                    {t("Version")} {item.version} · {t(item.submission_type === "file" ? "File uploaded" : "Physical handover")}
+                    {item.submitted_at ? ` · ${formatDate(item.submitted_at)}` : ""}
+                    {item.confirmed_at ? ` · ${t("Confirmed")} ${formatDate(item.confirmed_at)}` : ""}
+                    {submissions > 1 ? ` · ${submissions} ${t("submissions")}` : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <Badge tone={tone(item.status)}>{statusLabel(t, item.status)}</Badge>
+                  {item.delete_requested && (
+                    <Badge tone="rose">{t("Deletion requested")}</Badge>
+                  )}
+                </div>
               </div>
-              <Badge tone={tone(item.status)}>{statusLabel(t, item.status)}</Badge>
-            </div>
 
-            {item.file_url && (
-              <a href={item.file_url} target="_blank" rel="noreferrer"
-                className="inline-block text-xs font-semibold text-primary underline">
-                {item.file_name || t("View file")}
-              </a>
-            )}
-            {item.rerequest_reason && (
-              <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
-                {t("Re-request reason")}: {item.rerequest_reason}
+              {item.file_url && (
+                <a href={item.file_url} target="_blank" rel="noreferrer"
+                  className="inline-block text-xs font-semibold text-primary underline">
+                  {item.file_name || t("View file")}
+                </a>
+              )}
+              {item.rerequest_reason && (
+                <p className="rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger">
+                  {t("Re-request reason")}: {item.rerequest_reason}
+                </p>
+              )}
+              {item.delete_rejection_reason && (
+                <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
+                  {t("Delete request rejected")}: {item.delete_rejection_reason}
+                </p>
+              )}
+              {item.status === "deleted" && (
+                <p className="rounded-lg bg-overlay/[0.04] px-3 py-2 text-xs text-muted">
+                  {t("Deleted by owner")}{item.deleted_at ? ` · ${formatDate(item.deleted_at)}` : ""}
+                  {item.delete_reason ? ` · ${item.delete_reason}` : ""}
+                </p>
+              )}
+              {item.note && <p className="text-xs text-muted">{item.note}</p>}
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                {isTenant && item.status !== "confirmed" && item.status !== "deleted" && (
+                  <Button size="sm" icon={Upload} onClick={() => openSubmit(item)}>
+                    {t("Submit document")}
+                  </Button>
+                )}
+                {!isTenant && (item.status === "submitted" || item.status === "rerequested") && (
+                  <Button size="sm" icon={CheckCircle2} loading={busy}
+                    onClick={() => confirmItem(item)}>{t("Confirm")}</Button>
+                )}
+                {!isTenant && item.status !== "pending" && !item.delete_requested && (
+                  <Button size="sm" variant="secondary" icon={RefreshCw}
+                    onClick={() => { setActiveItem(item); setReason(""); }}>
+                    {t("Re-request")}
+                  </Button>
+                )}
+                {!isTenant && !item.delete_requested && (
+                  <Button size="sm" variant="ghost" icon={Trash2}
+                    onClick={() => { setDeletingItem(item); setReasonForDelete(""); }}>
+                    {t("Request delete")}
+                  </Button>
+                )}
+                {!isTenant && item.delete_requested && (
+                  <Button size="sm" variant="secondary" loading={busy}
+                    onClick={() => deleteAction(item, "cancel_delete")}>
+                    {t("Cancel delete request")}
+                  </Button>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+
+      {!isTenant && (data?.items || []).some((i) => i.deleted || i.status === "deleted") && (
+        <Card className="space-y-3 p-5">
+          <h3 className="text-sm font-bold text-heading">{t("Deleted items")}</h3>
+          {(data?.items || []).filter((i) => i.deleted || i.status === "deleted").map((i) => (
+            <div key={i.id} className="rounded-xl bg-overlay/[0.03] px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-muted line-through">{i.title}</span>
+                <Badge tone="slate">{t("Deleted by owner")}</Badge>
+              </div>
+              <p className="mt-1 text-xs text-subtle">
+                {i.deleted_at ? formatDate(i.deleted_at) : ""}
+                {i.delete_reason ? ` · ${i.delete_reason}` : ""}
               </p>
-            )}
-            {item.note && <p className="text-xs text-muted">{item.note}</p>}
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              {isTenant && item.status !== "confirmed" && (
-                <Button size="sm" icon={Upload} onClick={() => openSubmit(item)}>
-                  {t("Submit document")}
-                </Button>
-              )}
-              {!isTenant && (item.status === "submitted" || item.status === "rerequested") && (
-                <Button size="sm" icon={CheckCircle2} loading={busy}
-                  onClick={() => confirmItem(item)}>{t("Confirm")}</Button>
-              )}
-              {!isTenant && item.status !== "pending" && (
-                <Button size="sm" variant="secondary" icon={RefreshCw}
-                  onClick={() => { setActiveItem(item); setReason(""); }}>
-                  {t("Re-request")}
-                </Button>
-              )}
             </div>
-            {history.length > 1 && (
-              <p className="text-[11px] text-subtle">{history.length} {t("history entries")}</p>
-            )}
-          </Card>
-        );
-      })}
+          ))}
+        </Card>
+      )}
 
       <Modal open={!!activeItem} onClose={() => setActiveItem(null)}
         title={activeItem ? (isTenant ? t("Submit document") : t("Re-request item")) : ""}>
@@ -397,6 +470,26 @@ export function TenantOnboarding({
                 </Button>
               </>
             )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!deletingItem} onClose={() => setDeletingItem(null)} title={t("Request delete")}>
+        {deletingItem && (
+          <div className="space-y-4">
+            <p className="text-sm font-semibold text-heading">{deletingItem.title}</p>
+            <p className="text-xs text-muted">
+              {t("An administrator must approve this. The item stays on the tenant's view marked deleted, and its history is kept.")}
+            </p>
+            <Field label="Reason" required>
+              <TextArea rows={3} value={reasonForDelete}
+                onChange={(e) => setReasonForDelete(e.target.value)}
+                placeholder={t("e.g. Duplicate item")} />
+            </Field>
+            <Button loading={busy} disabled={!reasonForDelete.trim()}
+              onClick={() => deleteAction(deletingItem, "request_delete")}>
+              {t("Send delete request")}
+            </Button>
           </div>
         )}
       </Modal>

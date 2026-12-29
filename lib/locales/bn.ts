@@ -1700,6 +1700,24 @@ export const bn: Record<string, string> = {
   "The start month must be before the end month.": "শুরুর মাস শেষের মাসের আগে হতে হবে।",
   "Total due": "মোট বকেয়া",
 
+  // ---------------------------------------------------------------- onboarding pending & deletion
+  "You have {0} onboarding document(s) to submit or re-submit. Tap to open them.": "আপনার {0} টি নথি জমা বা আবার জমা দেওয়ার বাকি আছে। খুলতে টাপ করুন।",
+  "You have {0} onboarding item(s) awaiting confirmation and {1} deletion request(s). Tap to open them.": "আপনার কাছে {0} টি আইটেম নিশ্চিতকরণের অপেক্ষায় এবং {1} টি মুছে ফেলার অনুরোধ আছে। খুলতে টাপ করুন।",
+  "submissions": "টি জমা",
+  "Deleted by owner": "মালিকের দ্বারা মুছে ফেলা",
+  "Deleted items": "মুছে ফেলা আইটেম",
+  "Deletion requested": "মুছে ফেলার অনুরোধ",
+  "Request delete": "মুছে ফেলার অনুরোধ",
+  "Cancel delete request": "অনুরোধ প্রত্যাহার",
+  "Delete request cancelled.": "মুছে ফেলার অনুরোধ প্রত্যাহার করা হয়েছে।",
+  "Delete request sent for admin approval.": "প্রশাসকের অনুমোদনের জন্য অনুরোধ পাঠানো হয়েছে।",
+  "Delete request rejected": "মুছে ফেলার অনুরোধ প্রত্যাখ্যাত",
+  "An administrator must approve this. The item stays on the tenant's view marked deleted, and its history is kept.": "এটি প্রশাসক অনুমোদন করবেন। ভাড়াটিয়ার পাতায় আইটেমটি 'মালিকের দ্বারা মুছে ফেলা' হিসেবে থাকবে এবং ইতিহাস সংরক্ষিত থাকবে।",
+  "e.g. Duplicate item": "যেমন: ডুপ্লিকেট আইটেম",
+  "Give a reason for deleting this item.": "এই আইটেম মুছে ফেলার কারণ দিন।",
+  "Send delete request": "অনুরোধ পাঠান",
+  "Reason": "কারণ",
+
   // ---------------------------------------------------------------- tenant onboarding checklist
   "Choose a tenant first.": "প্রথমে একজন ভাড়াটিয়া বাছুন।",
   "Save as template": "টেমপ্লেট হিসেবে সংরক্ষণ",

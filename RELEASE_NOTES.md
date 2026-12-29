@@ -1,3 +1,5 @@
+- Owners and tenants now see a pending-onboarding badge and banner on their home screens so outstanding documents are easy to spot.
+- Owners can request deletion of duplicate checklist items; after an administrator approves, the tenant sees the item marked "Deleted by owner" and the owner has a deleted-items list.
 - Owners can now save and reuse onboarding checklist templates, or leave the item list blank to use the built-in defaults.
 - Owners can now assign a tenant onboarding document checklist, confirm received items, and re-request a fresh copy with a reason; tenants can upload files or mark physical handover and print a bilingual handover summary.
 - Report print buttons now sit beside Generate, and the receipt preview can be hidden when it takes up too much space.
