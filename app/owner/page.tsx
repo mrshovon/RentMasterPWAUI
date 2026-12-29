@@ -535,7 +535,7 @@ export default function OwnerDashboard() {
       {error && <div className="mb-6"><Alert>{error}</Alert></div>}
 
       {plan && <PlanBanner plan={plan} onRenew={() => setTab("plan")} />}
-      <OnboardingPendingBanner role="owner" summary={onboardingSummary} />
+      <OnboardingPendingBanner role="owner" summary={onboardingSummary} onNavigate={setTab} />
 
       {/* Shown once per lifecycle transition, then acknowledged server-side. Mounted here rather
           than in app/layout.tsx because it is owner-only and needs the plan state. */}

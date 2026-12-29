@@ -1700,6 +1700,27 @@ export const bn: Record<string, string> = {
   "The start month must be before the end month.": "শুরুর মাস শেষের মাসের আগে হতে হবে।",
   "Total due": "মোট বকেয়া",
 
+  // ---------------------------------------------------------------- onboarding banner & proof types
+  "Onboarding documents need attention": "নথি জমার কাজ বাকি আছে",
+  "You have {0} onboarding document(s) to submit or re-submit.": "আপনার {0} টি নথি জমা বা আবার জমা দেওয়ার বাকি আছে।",
+  "You have {0} onboarding item(s) awaiting confirmation and {1} deletion request(s).": "আপনার {0} টি আইটেম নিশ্চিতকরণের অপেক্ষায় এবং {1} টি মুছে ফেলার অনুরোধ আছে।",
+  "Required proof": "প্রয়োজনীয় প্রমাণ",
+  "Requested": "চাওয়া হয়েছে",
+  "Photo / file": "ছবি / ফাইল",
+  "Hard copy": "হার্ড কপি",
+  "Both (photo + hard copy)": "দুটোই (ছবি + হার্ড কপি)",
+  "Photo + hard copy": "ছবি + হার্ড কপি",
+  "For Both, the tenant uploads a photo AND confirms physical handover.": "দুটোই বেছে নিলে ভাড়াটিয়াকে ছবি আপলোড এবং হার্ড কপি হস্তান্তর নিশ্চিত করতে হবে।",
+  "Hard copy handed over": "হার্ড কপি হস্তান্তর করা হয়েছে",
+  "Not submitted": "জমা দেওয়া হয়নি",
+  "I handed over the hard copy to my owner": "আমি বাড়ির মালিককে হার্ড কপি দিয়েছি",
+  "Confirm the hard-copy handover as well.": "হার্ড কপি হস্তান্তরও নিশ্চিত করুন।",
+  "Change proof": "প্রমাণ বদলান",
+  "Change required proof": "প্রয়োজনীয় প্রমাণ বদলান",
+  "Changing what is required resets this item to pending and asks the tenant for the new proof.": "প্রয়োজনীয় প্রমাণ বদলালে আইটেমটি আবার বাকি হয় এবং ভাড়াটিয়ার কাছে নতুন প্রমাণ চাওয়া হয়।",
+  "Save proof requirement": "প্রমাণের শর্ত সংরক্ষণ",
+  "Requested proof updated.": "চাওয়া প্রমাণ বদলানো হয়েছে।",
+
   // ---------------------------------------------------------------- onboarding pending & deletion
   "You have {0} onboarding document(s) to submit or re-submit. Tap to open them.": "আপনার {0} টি নথি জমা বা আবার জমা দেওয়ার বাকি আছে। খুলতে টাপ করুন।",
   "You have {0} onboarding item(s) awaiting confirmation and {1} deletion request(s). Tap to open them.": "আপনার কাছে {0} টি আইটেম নিশ্চিতকরণের অপেক্ষায় এবং {1} টি মুছে ফেলার অনুরোধ আছে। খুলতে টাপ করুন।",

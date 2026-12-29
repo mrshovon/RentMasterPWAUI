@@ -248,7 +248,7 @@ export function DashboardShell({
         </header>
 
         <main className="flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 lg:px-10">
-          <div className="mx-auto w-full max-w-6xl animate-slide-up">
+          <div className="mx-auto w-full max-w-6xl animate-slide-up space-y-4">
             <PushToggle />
             {/* Mobile-only download affordance (desktop uses the sidebar row). Browser-only. */}
             <div className="mb-3 flex justify-end md:hidden">

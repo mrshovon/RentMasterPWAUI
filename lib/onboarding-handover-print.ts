@@ -42,7 +42,7 @@ function statusLabel(s: OnboardingItem["status"]): string {
 }
 
 function submissionLabel(s: OnboardingItem["submission_type"]): string {
-  return tr(s === "file" ? "File uploaded" : "Physical handover");
+  return tr(s === "both" ? "Photo + hard copy" : s === "file" ? "File uploaded" : "Physical handover");
 }
 
 function historyLine(h: OnboardingHistory): string {
@@ -81,9 +81,12 @@ export function buildHandoverHtml(
     ? pending.map((i) => `${i.title} (${tr(i.status === "pending" ? "Pending" : i.status === "submitted" ? "Awaiting confirmation" : "Re-requested")})`).join(", ")
     : tr("none");
 
+  const reqLabel = (r: string) => tr(r === "photo" ? "Photo / file" : r === "hard_copy" ? "Hard copy" : "Both (photo + hard copy)");
   const rows = items.map((i) => `<tr>
     <td>${esc(i.title)}</td>
-    <td>${esc(submissionLabel(i.submission_type))}${i.file_name ? `<br /><small>${esc(i.file_name)}</small>` : ""}</td>
+    <td>${esc(reqLabel(i.request_type || "photo"))}</td>
+    <td>${esc(submissionLabel(i.submission_type))}${i.file_name ? `<br /><small>${esc(i.file_name)}</small>` : ""}${
+      i.hard_copy_confirmed ? `<br /><small>${esc(tr("Hard copy handed over"))}${i.hard_copy_at ? ` ${esc(formatDate(i.hard_copy_at))}` : ""}</small>` : ""}</td>
     <td>v${i.version}</td>
     <td>${esc(statusLabel(i.status))}${i.rerequest_reason ? `<br /><small>${esc(i.rerequest_reason)}</small>` : ""}</td>
     <td>${i.submitted_at ? esc(formatDate(i.submitted_at)) : "—"}</td>
@@ -106,10 +109,10 @@ export function buildHandoverHtml(
         <span>${esc(tr("Pending / re-requested"))}: <b>${pending.length}</b></span>
       </div>
       <table><thead><tr>
-        <th>${esc(tr("Item"))}</th><th>${esc(tr("Submission type"))}</th><th>${esc(tr("Version"))}</th>
+        <th>${esc(tr("Item"))}</th><th>${esc(tr("Requested"))}</th><th>${esc(tr("Submission type"))}</th><th>${esc(tr("Version"))}</th>
         <th>${esc(tr("Status"))}</th><th>${esc(tr("Submitted"))}</th><th>${esc(tr("Confirmed"))}</th>
         <th>${esc(tr("History"))}</th>
-      </tr></thead><tbody>${rows || `<tr><td colspan="7">${esc(tr("No checklist items yet."))}</td></tr>`}</tbody></table>
+      </tr></thead><tbody>${rows || `<tr><td colspan="8">${esc(tr("No checklist items yet."))}</td></tr>`}</tbody></table>
       <div class="ack">
         <h3>${esc(tr("Acknowledgement"))}</h3>
         <p>${esc(tr("I acknowledge that the documents listed above were handed over / submitted for this tenancy. Confirmed items are recorded above. The following items are still pending or re-requested and must be completed before the handover is considered complete:"))} <b>${esc(pendingEn)}</b>.</p>

@@ -26,6 +26,10 @@ import type {
 // Reuses existing uploadFile, rentMasterFetch, toast, confirmDialog, PrintModal.
 // =====================================================================================
 
+function requestTypeLabel(t: (s: string) => string, r: "photo" | "hard_copy" | "both"): string {
+  return t(r === "photo" ? "Photo / file" : r === "hard_copy" ? "Hard copy" : "Both (photo + hard copy)");
+}
+
 function tone(s: OnboardingStatus) {
   switch (s) {
     case "confirmed": return "emerald" as const;
@@ -68,7 +72,10 @@ export function TenantOnboarding({
   const [activeItem, setActiveItem] = useState<OnboardingItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<OnboardingItem | null>(null);
   const [reasonForDelete, setReasonForDelete] = useState("");
-  const [submissionType, setSubmissionType] = useState<"file" | "physical_handover">("file");
+  const [requestType, setRequestType] = useState<"photo" | "hard_copy" | "both">("photo");
+  const [hardCopy, setHardCopy] = useState(false);
+  const [changingType, setChangingType] = useState<OnboardingItem | null>(null);
+  const [changeTypeValue, setChangeTypeValue] = useState<"photo" | "hard_copy" | "both">("photo");
   const [reason, setReason] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,7 +113,7 @@ export function TenantOnboarding({
     if (!tenantId) { toast.error(t("Choose a tenant first.")); return; }
     try {
       setCreating(true);
-      const body: Record<string, unknown> = { tenant_id: tenantId };
+      const body: Record<string, unknown> = { tenant_id: tenantId, request_type: requestType };
       if (newItems.trim()) body.items = newItems.split(/\n+/).map((s) => s.trim()).filter(Boolean);
       else if (templateId) body.template_id = templateId;
       // Blank + no template intentionally omits both, so the backend applies DEFAULT_TEMPLATE_ITEMS.
@@ -164,23 +171,28 @@ export function TenantOnboarding({
 
   function openSubmit(item: OnboardingItem) {
     setActiveItem(item);
-    setSubmissionType("file");
     setFile(null);
+    setHardCopy(false);
     setReason("");
   }
 
   async function submitItem() {
     if (!activeItem) return;
-    if (submissionType === "file" && !file) { toast.error(t("Choose a file first.")); return; }
+    const req = activeItem.request_type || "photo";
+    const wantsPhoto = req === "photo" || req === "both";
+    const wantsHardCopy = req === "hard_copy" || req === "both";
+    if (wantsPhoto && !file) { toast.error(t("Choose a file first.")); return; }
+    if (wantsHardCopy && !hardCopy) { toast.error(t("Confirm the hard-copy handover as well.")); return; }
     try {
       setBusy(true);
       let fileUrl: string | undefined;
-      if (file) fileUrl = await uploadFile(file, { folder: "documents" });
+      if (wantsPhoto && file) fileUrl = await uploadFile(file, { folder: "documents" });
       await rentMasterFetch(`/api/admin/onboarding/${activeItem.id}`, {
         method: "PATCH",
         body: JSON.stringify({
-          action: "submit", submissionType,
+          action: "submit",
           ...(fileUrl ? { fileUrl, fileName: file?.name } : {}),
+          ...(wantsHardCopy ? { hardCopy: true } : {}),
           ...(reason.trim() ? { note: reason.trim() } : {}),
         }),
       });
@@ -231,6 +243,21 @@ export function TenantOnboarding({
         : "Delete request cancelled."));
       setDeletingItem(null);
       setReasonForDelete("");
+      await load();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveRequestType() {
+    if (!changingType) return;
+    try {
+      setBusy(true);
+      await rentMasterFetch(`/api/admin/onboarding/${changingType.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "set_request_type", request_type: changeTypeValue }),
+      });
+      toast.success(t("Requested proof updated."));
+      setChangingType(null);
       await load();
     } catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
@@ -289,6 +316,15 @@ export function TenantOnboarding({
                   </Select>
                 </Field>
               )}
+              <Field label="Required proof"
+                hint={t("For Both, the tenant uploads a photo AND confirms physical handover.")}>
+                <Select value={requestType}
+                  onChange={(e) => setRequestType(e.target.value as "photo" | "hard_copy" | "both")}>
+                  <option value="photo">{t("Photo / file")}</option>
+                  <option value="hard_copy">{t("Hard copy")}</option>
+                  <option value="both">{t("Both (photo + hard copy)")}</option>
+                </Select>
+              </Field>
               <Field label="Custom items" hint={t("One item per line. Leave blank to use the built-in defaults.")}>
                 <TextArea rows={5} value={newItems} onChange={(e) => setNewItems(e.target.value)}
                   placeholder={t("One item per line")} />
@@ -343,7 +379,8 @@ export function TenantOnboarding({
                 <div>
                   <h3 className="text-sm font-bold text-heading">{item.title}</h3>
                   <p className="text-xs text-subtle">
-                    {t("Version")} {item.version} · {t(item.submission_type === "file" ? "File uploaded" : "Physical handover")}
+                    {t("Version")} {item.version} · {t("Requested")}: {requestTypeLabel(t, item.request_type || "photo")}
+                    {" · "}{t(item.hard_copy_confirmed ? "Hard copy handed over" : item.file_url ? "File uploaded" : "Not submitted")}
                     {item.submitted_at ? ` · ${formatDate(item.submitted_at)}` : ""}
                     {item.confirmed_at ? ` · ${t("Confirmed")} ${formatDate(item.confirmed_at)}` : ""}
                     {submissions > 1 ? ` · ${submissions} ${t("submissions")}` : ""}
@@ -390,6 +427,12 @@ export function TenantOnboarding({
                 {!isTenant && (item.status === "submitted" || item.status === "rerequested") && (
                   <Button size="sm" icon={CheckCircle2} loading={busy}
                     onClick={() => confirmItem(item)}>{t("Confirm")}</Button>
+                )}
+                {!isTenant && item.status !== "deleted" && (
+                  <Button size="sm" variant="ghost"
+                    onClick={() => { setChangingType(item); setChangeTypeValue(item.request_type || "photo"); }}>
+                    {t("Change proof")}
+                  </Button>
                 )}
                 {!isTenant && item.status !== "pending" && !item.delete_requested && (
                   <Button size="sm" variant="secondary" icon={RefreshCw}
@@ -438,26 +481,38 @@ export function TenantOnboarding({
           <div className="space-y-4">
             <p className="text-sm font-semibold text-heading">{activeItem.title}</p>
             {isTenant ? (
-              <>
-                <Field label="Submission type">
-                  <Select value={submissionType}
-                    onChange={(e) => setSubmissionType(e.target.value as "file" | "physical_handover")}>
-                    <option value="file">{t("Upload a file")}</option>
-                    <option value="physical_handover">{t("Physical handover")}</option>
-                  </Select>
-                </Field>
-                {submissionType === "file" && (
-                  <Field label="File" hint={t("PDF or image, up to 8MB.")}>
-                    <input type="file" accept="image/*,application/pdf"
-                      onChange={(e) => setFile(e.target.files?.[0] || null)}
-                      className="field-input" />
-                  </Field>
-                )}
-                <Field label="Note" hint={t("Optional — anything that helps your owner check this.")}>
-                  <TextArea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-                </Field>
-                <Button loading={busy} onClick={submitItem}>{t("Send for confirmation")}</Button>
-              </>
+              (() => {
+                const req = activeItem.request_type || "photo";
+                const wantsPhoto = req === "photo" || req === "both";
+                const wantsHardCopy = req === "hard_copy" || req === "both";
+                return (
+                  <>
+                    <p className="text-xs text-muted">
+                      {t("Requested")}: {requestTypeLabel(t, req)}
+                    </p>
+                    {wantsPhoto && (
+                      <Field label="Photo / file" hint={t("PDF or image, up to 8MB.")}>
+                        <input type="file" accept="image/*,application/pdf"
+                          onChange={(e) => setFile(e.target.files?.[0] || null)}
+                          className="field-input" />
+                      </Field>
+                    )}
+                    {wantsHardCopy && (
+                      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line/[0.08] bg-overlay/[0.03] p-3 text-sm">
+                        <input type="checkbox" className="mt-0.5 accent-current"
+                          checked={hardCopy} onChange={(e) => setHardCopy(e.target.checked)} />
+                        <span>{t("I handed over the hard copy to my owner")}</span>
+                      </label>
+                    )}
+                    <Field label="Note" hint={t("Optional — anything that helps your owner check this.")}>
+                      <TextArea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                    </Field>
+                    <Button loading={busy}
+                      disabled={(!wantsPhoto || !!file) && (!wantsHardCopy || hardCopy)}
+                      onClick={submitItem}>{t("Send for confirmation")}</Button>
+                  </>
+                );
+              })()
             ) : (
               <>
                 <Field label="Reason for re-request" required
@@ -470,6 +525,28 @@ export function TenantOnboarding({
                 </Button>
               </>
             )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal open={!!changingType} onClose={() => setChangingType(null)} title={t("Change required proof")}>
+        {changingType && (
+          <div className="space-y-4">
+            <p className="text-sm font-semibold text-heading">{changingType.title}</p>
+            <p className="text-xs text-muted">
+              {t("Changing what is required resets this item to pending and asks the tenant for the new proof.")}
+            </p>
+            <Field label="Required proof">
+              <Select value={changeTypeValue}
+                onChange={(e) => setChangeTypeValue(e.target.value as "photo" | "hard_copy" | "both")}>
+                <option value="photo">{t("Photo / file")}</option>
+                <option value="hard_copy">{t("Hard copy")}</option>
+                <option value="both">{t("Both (photo + hard copy)")}</option>
+              </Select>
+            </Field>
+            <Button loading={busy}
+              disabled={changeTypeValue === (changingType.request_type || "photo")}
+              onClick={saveRequestType}>{t("Save proof requirement")}</Button>
           </div>
         )}
       </Modal>

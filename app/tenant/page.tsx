@@ -253,7 +253,7 @@ export default function TenantDashboard() {
       sidebarTop={profile ? <PropertySidebarCard profile={profile} /> : undefined}
     >
       {error && <div className="mb-6"><Alert>{error}</Alert></div>}
-      <OnboardingPendingBanner role="tenant" summary={onboardingSummary} />
+      <OnboardingPendingBanner role="tenant" summary={onboardingSummary} onNavigate={setTab} />
 
       {tab === "overview" && (
         <HomeTab

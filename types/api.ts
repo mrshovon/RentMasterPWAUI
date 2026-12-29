@@ -101,7 +101,8 @@ export interface BillingPayment {
 
 // ---- Tenant onboarding checklist & document handover ------------------------------------
 export type OnboardingStatus = "pending" | "submitted" | "confirmed" | "rerequested" | "deleted";
-export type OnboardingSubmissionType = "file" | "physical_handover";
+export type OnboardingSubmissionType = "file" | "physical_handover" | "both";
+export type OnboardingRequestType = "photo" | "hard_copy" | "both";
 export type OnboardingHistoryAction = "created" | "submitted" | "confirmed" | "rerequested"
   | "delete_requested" | "delete_approved" | "delete_rejected";
 
@@ -111,8 +112,11 @@ export interface OnboardingItem {
   tenant_id: string;
   title: string;
   submission_type: OnboardingSubmissionType;
+  request_type?: OnboardingRequestType;
   file_url: string | null;
   file_name: string | null;
+  hard_copy_confirmed?: boolean;
+  hard_copy_at?: string | null;
   status: OnboardingStatus;
   version: number;
   rerequest_reason: string | null;
