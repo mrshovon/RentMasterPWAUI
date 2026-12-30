@@ -507,8 +507,11 @@ export function TenantOnboarding({
                     <Field label="Note" hint={t("Optional — anything that helps your owner check this.")}>
                       <TextArea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
                     </Field>
+                    <p className="text-xs text-muted">
+                      {t("After you submit, your owner will verify and confirm receipt.")}
+                    </p>
                     <Button loading={busy}
-                      disabled={(!wantsPhoto || !!file) && (!wantsHardCopy || hardCopy)}
+                      disabled={(wantsPhoto && !file) || (wantsHardCopy && !hardCopy)}
                       onClick={submitItem}>{t("Send for confirmation")}</Button>
                   </>
                 );

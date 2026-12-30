@@ -1720,6 +1720,7 @@ export const bn: Record<string, string> = {
   "Changing what is required resets this item to pending and asks the tenant for the new proof.": "প্রয়োজনীয় প্রমাণ বদলালে আইটেমটি আবার বাকি হয় এবং ভাড়াটিয়ার কাছে নতুন প্রমাণ চাওয়া হয়।",
   "Save proof requirement": "প্রমাণের শর্ত সংরক্ষণ",
   "Requested proof updated.": "চাওয়া প্রমাণ বদলানো হয়েছে।",
+  "After you submit, your owner will verify and confirm receipt.": "জমা দেওয়ার পর বাড়ির মালিক যাচাই করে গ্রহণ নিশ্চিত করবেন।",
 
   // ---------------------------------------------------------------- onboarding pending & deletion
   "You have {0} onboarding document(s) to submit or re-submit. Tap to open them.": "আপনার {0} টি নথি জমা বা আবার জমা দেওয়ার বাকি আছে। খুলতে টাপ করুন।",
