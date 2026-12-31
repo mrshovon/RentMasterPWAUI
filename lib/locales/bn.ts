@@ -1701,6 +1701,7 @@ export const bn: Record<string, string> = {
   "Total due": "মোট বকেয়া",
 
   // ---------------------------------------------------------------- onboarding banner & proof types
+  "Banners": "ব্যানার",
   "Onboarding documents need attention": "নথি জমার কাজ বাকি আছে",
   "You have {0} onboarding document(s) to submit or re-submit.": "আপনার {0} টি নথি জমা বা আবার জমা দেওয়ার বাকি আছে।",
   "You have {0} onboarding item(s) awaiting confirmation and {1} deletion request(s).": "আপনার {0} টি আইটেম নিশ্চিতকরণের অপেক্ষায় এবং {1} টি মুছে ফেলার অনুরোধ আছে।",

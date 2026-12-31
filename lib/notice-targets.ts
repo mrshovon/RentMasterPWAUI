@@ -59,6 +59,7 @@ export const NOTICE_TARGET_OPTIONS: Record<NoticeAudience, NoticeTargetOption[]>
     { value: "/admin#buildings", label: "Buildings" },
     { value: "/admin#payment-setup", label: "Payment setup" },
     { value: "/admin#notices", label: "Circulate" },
+    { value: "/admin#banners", label: "Banners" },
     { value: "/admin#tickets", label: "Tickets" },
     { value: "/admin#messages", label: "Messages" },
     { value: "/admin#reset-log", label: "Reset log" },

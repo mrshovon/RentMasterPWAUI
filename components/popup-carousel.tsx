@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useLang, useT } from "../lib/i18n";
+import { useIsMobile } from "../lib/use-is-mobile";
+import { popupImageFor } from "../lib/popup-preload";
 
 // =============================================================================
 // The popup, shared by the app-open announcements and the sign-in banners.
@@ -12,19 +14,21 @@ import { useLang, useT } from "../lib/i18n";
 // shown, which is their gates' business, not this one's — and the admin edits them side by side, so
 // two near-copies would drift in exactly the details a reader notices.
 //
+// ⭐ RESPONSIVE BANNER FRAMING: desktop gets a wide horizontal card (~70% of the viewport, 16:9),
+// phones get a 9:16 vertical card. Each banner can carry a dedicated wide image (`imageUrl`) and
+// a dedicated portrait image (`imageUrlMobile`); a legacy single image stays letterboxed with
+// object-contain so text near its edges is never cropped. Fixed aspect ratios stop layout shift.
+//
 // ⭐ PROMO-CARD LOOK, NOT A DIALOG (UIDesigns/pop_up_design.jpeg). The image fills a centred,
 // rounded card edge to edge, the app stays visible behind a light frosted veil, and the only control
-// is a round ✕ floating off the card's corner. That is why this does not use ui.tsx's Modal: no
-// header strip, no bottom sheet, no footer button.
+// is a round ✕ floating off the card's corner.
 //
-// ⭐ ONE DISMISSAL, HOWEVER MANY ITEMS. That is the whole reason this is a carousel rather than a
-// queue of modals: three active announcements should not mean three things to close every time the
-// app opens, which is how people learn to swat popups away unread. Several items are browsed by
-// swiping or by the dots under the card; the ✕ closes the whole set.
-//
-// With a single item, every trace of the carousel is gone — no dots, nothing to swipe.
-// The common case must not get worse to serve the rare one.
+// ⭐ ONE DISMISSAL, HOWEVER MANY ITEMS. Several active banners are browsed by swiping or by the
+// dots under the card; the ✕ closes the whole set. With a single item, every trace of the carousel
+// is gone — no dots, nothing to swipe.
 // =============================================================================
+
+export type PopupPlacement = "both" | "mobile" | "desktop";
 
 export interface PopupItem {
   id: string;
@@ -34,11 +38,19 @@ export interface PopupItem {
   bodyEn: string;
   bodyBn: string;
   imageUrl: string | null;
+  imageUrlMobile?: string | null;
+  placement?: PopupPlacement;
 }
 
 export interface PopupSet {
   items: PopupItem[];
   updatedAt: string;
+}
+
+/** True when this banner is allowed on the current viewport. Gates apply this before opening. */
+export function popupVisibleOn(item: PopupItem, isMobile: boolean): boolean {
+  const placement = item.placement || "both";
+  return placement === "both" || (isMobile ? placement === "mobile" : placement === "desktop");
 }
 
 /** How far a finger must travel before it counts as a swipe rather than a tap or a scroll. */
@@ -48,14 +60,19 @@ export function PopupCarousel({
   items,
   onClose,
   lang: forcedLang,
+  forceDevice,
 }: {
   items: PopupItem[];
   onClose: () => void;
   /** Forces one edition, so the admin can preview Bangla without switching the whole console. */
   lang?: "en" | "bn";
+  /** Forces the phone/desktop frame in the admin preview, regardless of the console's width. */
+  forceDevice?: "mobile" | "desktop";
 }) {
   const t = useT();
   const appLang = useLang();
+  const liveIsMobile = useIsMobile();
+  const isMobile = forceDevice ? forceDevice === "mobile" : liveIsMobile;
   const lang = forcedLang ?? (appLang === "bn" ? "bn" : "en");
 
   const [index, setIndex] = useState(0);
@@ -74,6 +91,20 @@ export function PopupCarousel({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Warm the next slide while the current one is on screen, so swiping is instant.
+  useEffect(() => {
+    if (!mounted || items.length < 2) return;
+    const next = items[((index % items.length) + items.length + 1) % items.length];
+    const src = popupImageFor(next, isMobile);
+    if (!src) return;
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "image";
+    link.href = src;
+    document.head.appendChild(link);
+    return () => { link.remove(); };
+  }, [index, items, isMobile, mounted]);
+
   if (!items.length || !mounted) return null;
 
   // Clamped rather than trusted: an item being removed under us (a refetch mid-view) must not
@@ -86,12 +117,16 @@ export function PopupCarousel({
   // should reach Bangla readers with English, not with an empty card.
   const title = (lang === "bn" ? item.titleBn : item.titleEn) || item.titleEn || item.titleBn;
   const body = (lang === "bn" ? item.bodyBn : item.bodyEn) || item.bodyEn || item.bodyBn;
-  const showImage = !!item.imageUrl && !failedImages[item.id];
+  const src = popupImageFor(item, isMobile);
+  const showImage = !!src && !failedImages[item.id];
   const hasText = !!(title || body);
   // Image-only banners have empty title/body by design. If that image is blocked by a network or
   // fails to load, an empty padded card is worse than no card at all — skip it silently.
   if (!showImage && !hasText) return null;
 
+  // Cover only when the uploaded image was made for this orientation. A legacy single image is
+  // letterboxed (contain) so text near its edges is never cut off.
+  const cover = isMobile ? !!item.imageUrlMobile : !!(item.imageUrl && item.imageUrlMobile);
   const go = (next: number) => setIndex(Math.max(0, Math.min(items.length - 1, next)));
 
   function onTouchStart(e: React.TouchEvent) {
@@ -112,17 +147,23 @@ export function PopupCarousel({
       role="dialog"
       aria-modal="true"
       aria-label={title || "Bari360"}
-      // Light theme: a whitish frosted veil, as in the reference. Dark theme: the usual scrim, so the
-      // screen does not flash white at night.
-      className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-surface/60 px-4 md:px-8 backdrop-blur-[3px] animate-fade-in dark:bg-scrim/75"
+      className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-surface/60 px-3 md:px-6 backdrop-blur-[3px] animate-fade-in dark:bg-scrim/75"
       style={{
         paddingTop: "calc(1.5rem + env(safe-area-inset-top))",
         paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))",
       }}
     >
-      {/* Mobile keeps max-w-sm untouched. Desktop gets a much wider card so the uploaded banner
-          (which carries the two-column copy) is actually readable. */}
-      <div className="relative my-auto w-full max-w-sm animate-scale-in md:max-w-2xl lg:max-w-3xl">
+      {/* Phones: a 9:16 vertical banner. Desktop: a wide horizontal banner ~70% of the screen. */}
+      <div
+        className="relative my-auto animate-scale-in"
+        style={{
+          width: isMobile
+            ? "min(90vw, calc(78dvh * 9 / 16))"
+            : "min(70vw, calc(80dvh * 16 / 9), 1800px)",
+        }}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+      >
         <button
           type="button"
           onClick={onClose}
@@ -132,38 +173,38 @@ export function PopupCarousel({
           <X className="h-6 w-6" strokeWidth={2.25} />
         </button>
 
-        {/* The close button lives on the wrapper, so scroll/overflow on THIS element cannot clip
-            it. Mobile stays overflow-hidden; only desktop scrolls inside a 90vh cap. */}
-        <div
-          className="overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-line/[0.06] md:max-h-[90vh] md:overflow-y-auto"
-          onTouchStart={onTouchStart}
-          onTouchEnd={onTouchEnd}
-        >
-          {showImage && (
-            /* eslint-disable-next-line @next/next/no-img-element */
+        {showImage ? (
+          <div
+            className="overflow-hidden rounded-2xl bg-surface-2 shadow-2xl ring-1 ring-line/[0.06]"
+            style={{ aspectRatio: isMobile ? "9 / 16" : "16 / 9" }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              key={item.id}
-              src={item.imageUrl!}
+              key={item.id + (isMobile ? "-m" : "-d")}
+              src={src!}
               alt={title || "Bari360"}
+              loading="eager"
+              decoding="async"
+              ref={(el) => { if (el) el.setAttribute("fetchpriority", "high"); }}
               onError={() => setFailedImages((f) => ({ ...f, [item.id]: true }))}
-              // contain, never cover: banners carry text near their edges, and cropping a tall one to
-              // the height cap would cut it off. Normal proportions fill the card edge to edge anyway.
-              className={
-                "block w-full bg-surface-2 object-contain " +
-                (hasText ? "max-h-[45dvh] md:max-h-[60dvh]" : "max-h-[75dvh] md:max-h-[80dvh]")
-              }
+              className={`block h-full w-full ${cover ? "object-cover" : "object-contain"}`}
             />
-          )}
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-surface p-5 shadow-2xl ring-1 ring-line/[0.06]">
+            {title && <h2 className="pr-6 text-lg font-bold leading-snug text-heading">{title}</h2>}
+            {body && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-fg">{body}</p>}
+          </div>
+        )}
 
-          {/* The admin's own words are prose they typed, in the language they typed it in, and are
-              not ours to rewrite — same rule as lib/notice-i18n.ts. Only our chrome is translated. */}
-          {(hasText || !showImage) && (
-            <div className="max-h-[40dvh] space-y-2 overflow-y-auto p-5 md:max-h-[32dvh] md:space-y-3 md:p-7">
-              {title && <h2 className="pr-6 text-lg font-bold leading-snug text-heading md:text-xl">{title}</h2>}
-              {body && <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg md:text-base">{body}</p>}
-            </div>
-          )}
-        </div>
+        {/* The admin's own words are prose they typed, in the language they typed it in, and are
+            not ours to rewrite — same rule as lib/notice-i18n.ts. Only our chrome is translated. */}
+        {showImage && hasText && (
+          <div className="mt-3 max-h-[26dvh] space-y-2 overflow-y-auto rounded-2xl bg-surface p-4 shadow-xl ring-1 ring-line/[0.06]">
+            {title && <h2 className="pr-6 text-base font-bold leading-snug text-heading md:text-lg">{title}</h2>}
+            {body && <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg">{body}</p>}
+          </div>
+        )}
 
         {/* Real buttons, not decorative dots: on a phone they are the reliable way to jump, and a
             screen reader needs to be told which one is current. */}

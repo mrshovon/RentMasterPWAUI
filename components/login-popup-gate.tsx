@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PopupCarousel, type PopupSet } from "./popup-carousel";
-import { BACKEND_API_BASE, getStoredSession } from "../lib/api-service";
+import { PopupCarousel, popupVisibleOn, type PopupSet } from "./popup-carousel";
+import { getStoredSession } from "../lib/api-service";
 import { useIsMobile } from "../lib/use-is-mobile";
 import { markPopupShown, popupVersion, wasPopupShown } from "../lib/popup-session";
+import { fetchPopupSet, getEarlyPopupSet, POPUP_ENDPOINTS } from "../lib/popup-preload";
 
 // =============================================================================
 // Login banners — mounted at the app root, shown on the signed-out login screen.
@@ -14,10 +15,10 @@ import { markPopupShown, popupVersion, wasPopupShown } from "../lib/popup-sessio
 // where there is no session. One row whose audience depends on a boolean is how the wrong message
 // reaches the wrong people.
 //
-// Several active banners become one swipeable modal — see PopupCarousel. Deliberately NOT
-// remembered once dismissed: they show every time the login page is opened. That is what was asked
-// for, and it also means there is no per-user state that can get stuck; the admin's switches are
-// the only thing that stops them.
+// Each banner chooses its own viewport via `placement` (Both / Mobile only / Desktop only), so
+// wide horizontal banners can run on desktop and 9:16 vertical ones on phones. The head bootstrap
+// in app/layout.tsx starts the read and image preload before hydration; this gate reuses it.
+// Deliberately NOT remembered once dismissed: they show every time the login page is opened.
 // =============================================================================
 
 export function LoginPopupGate() {
@@ -30,43 +31,26 @@ export function LoginPopupGate() {
   useEffect(() => {
     let cancelled = false;
 
-    // Only the signed-out login screen. Checked before the request so every other page in the app
-    // costs nothing at all.
+    // Only the signed-out login screen. Checked before using the early read so every other page in
+    // the app costs nothing at all.
     const path = typeof window !== "undefined" ? window.location.pathname : "";
-    if (path !== "/") {
-      console.info("[login-popup] skipped — not the landing page", { path });
-      return;
-    }
+    if (path !== "/") return;
     // Someone with a session is mid-redirect to their dashboard; a popup would flash and vanish.
-    if (getStoredSession()) {
-      console.info("[login-popup] skipped — a session already exists");
-      return;
-    }
-    console.info("[login-popup] checking", {
-      narrowViewport: window.matchMedia?.("(max-width: 1023px)").matches ?? null,
-    });
+    if (getStoredSession()) return;
 
-    const url = `${BACKEND_API_BASE}/api/app/login-popup`;
+    const url = POPUP_ENDPOINTS.login;
     (async () => {
       try {
-        const res = await fetch(url, { cache: "no-store" });
-        // Never fail silently: a blocked read looks identical to "no banners", which is exactly how
-        // a missing CORS header hid a whole feature on this project once before.
-        if (!res.ok) {
-          console.warn(`[login-popup] check returned ${res.status} from ${url} — showing nothing.`);
-          return;
-        }
-        const json = await res.json();
-        const next = json?.data as PopupSet | undefined;
-        const count = next?.items?.length || 0;
-        console.info("[login-popup] check", { url, status: res.status, count });
-        // The route already strips inactive banners, so anything here is meant to be seen.
+        const next = (await (getEarlyPopupSet(url) || fetchPopupSet(url))) as PopupSet | null;
         if (cancelled || !next?.items?.length) return;
+
+        // Only open when at least one active banner targets this viewport. Render-time filtering
+        // below then keeps it right if the window is resized or the device is rotated.
+        const isMobileNow = window.matchMedia?.("(max-width: 1023px)").matches ?? false;
+        const visible = next.items.filter((i) => popupVisibleOn(i, isMobileNow));
+        if (!visible.length) return;
         const version = popupVersion(next);
-        if (wasPopupShown("login", version)) {
-          console.info("[login-popup] already shown in this tab session", { version, count });
-          return;
-        }
+        if (wasPopupShown("login", version)) return;
         setSet(next);
         markPopupShown("login", version);
         setOpen(true);
@@ -78,9 +62,8 @@ export function LoginPopupGate() {
     return () => { cancelled = true; };
   }, []);
 
-  // Phones only, by explicit decision. Checked at render rather than in the effect so that dragging
-  // a desktop window narrow does not need a reload to be right.
-  if (!open || !set?.items.length || !isMobile) return null;
+  const visibleItems = (set?.items || []).filter((i) => popupVisibleOn(i, isMobile));
+  if (!open || !visibleItems.length) return null;
 
-  return <PopupCarousel items={set.items} onClose={() => setOpen(false)} />;
+  return <PopupCarousel items={visibleItems} onClose={() => setOpen(false)} />;
 }

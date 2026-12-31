@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PopupCarousel, type PopupSet } from "./popup-carousel";
-import { BACKEND_API_BASE, getStoredSession } from "../lib/api-service";
+import { PopupCarousel, popupVisibleOn, type PopupSet } from "./popup-carousel";
+import { getStoredSession } from "../lib/api-service";
+import { useIsMobile } from "../lib/use-is-mobile";
 import { markPopupShown, popupVersion, wasPopupShown } from "../lib/popup-session";
+import { fetchPopupSet, getEarlyPopupSet, POPUP_ENDPOINTS } from "../lib/popup-preload";
 
 // =============================================================================
 // Announcement popup — mounted once at the app root (next to MaintenanceGate).
@@ -27,27 +29,22 @@ export function AnnouncementGate() {
   // popups the user just closed — but an edited list still gets through. A ref, not state: it is
   // read inside the effect's own callback and must never re-run it.
   const shownVersion = useRef<string | null>(null);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     let cancelled = false;
 
-    async function check() {
-      const url = `${BACKEND_API_BASE}/api/app/announcement`;
+    async function check(early: boolean) {
+      const url = POPUP_ENDPOINTS.announcement;
       try {
-        const res = await fetch(url, { cache: "no-store" });
-        // Never fail silently: a blocked read looks identical to "no announcements", which is
-        // exactly how a missing CORS header hid a whole feature on this project once before.
-        if (!res.ok) {
-          console.warn(`[announcement] check returned ${res.status} from ${url} — showing nothing.`);
-          return;
-        }
-        const json = await res.json();
-        const next = json?.data as PopupSet | undefined;
+        // First check reuses the head bootstrap's in-flight read + image preload; returning from
+        // the background always goes to the network so newly published banners appear.
+        const next = ((early && getEarlyPopupSet(url)) || (await fetchPopupSet(url))) as PopupSet | null;
         const count = next?.items?.length || 0;
         // Diagnostic, not noise: an empty list, a missing session and a blocked request all look
         // identical on screen, and that ambiguity already hid a CORS failure on this project once.
         console.info("[announcement] check", {
-          url, status: res.status, count,
+          url, count,
           role: getStoredSession()?.role || null,
           path: window.location.pathname,
         });
@@ -60,6 +57,11 @@ export function AnnouncementGate() {
         const path = window.location.pathname;
         if (!role || role === "admin" || path === "/" || path.startsWith("/reset-password")) {
           console.info("[announcement] skipped by audience gating", { role, path, count });
+          return;
+        }
+        const isMobileNow = window.matchMedia?.("(max-width: 1023px)").matches ?? false;
+        if (!next.items.some((i) => popupVisibleOn(i, isMobileNow))) {
+          console.info("[announcement] no banners for this viewport", { count });
           return;
         }
         const version = popupVersion(next);
@@ -77,7 +79,7 @@ export function AnnouncementGate() {
       }
     }
 
-    void check();
+    void check(true);
 
     // The native shell keeps its WebView alive across backgrounding, so without this a cold start
     // would be the only time an announcement published mid-session was ever seen.
@@ -86,7 +88,7 @@ export function AnnouncementGate() {
       try {
         const { App } = await import("@capacitor/app");
         const handle = await App.addListener("appStateChange", ({ isActive }) => {
-          if (isActive && !cancelled) void check();
+          if (isActive && !cancelled) void check(false);
         });
         remove = () => { void handle.remove(); };
       } catch {
@@ -105,5 +107,8 @@ export function AnnouncementGate() {
   const path = typeof window !== "undefined" ? window.location.pathname : "";
   if (path === "/" || path.startsWith("/reset-password")) return null;
 
-  return <PopupCarousel items={set.items} onClose={() => setOpen(false)} />;
+  const visibleItems = set.items.filter((i) => popupVisibleOn(i, isMobile));
+  if (!visibleItems.length) return null;
+
+  return <PopupCarousel items={visibleItems} onClose={() => setOpen(false)} />;
 }

@@ -13,6 +13,7 @@ import { LoginPopupGate } from "../components/login-popup-gate";
 import { FontGate } from "../components/font-gate";
 import { InstallAppGate } from "../components/install-app-gate";
 import { LanguageProvider } from "../lib/i18n";
+import { POPUP_EARLY_BOOTSTRAP } from "../lib/popup-preload";
 
 // The DEFAULT display face — banner titles, metric values and hub-tile labels. Body copy
 // deliberately stays on the system stack (font-sans); this is opt-in per element.
@@ -112,6 +113,11 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
         <script dangerouslySetInnerHTML={{ __html: FONT_INIT }} />
+        {/* Banners live in the public RentMasterProDocs bucket. Warm the origin before the
+            early bootstrap's image preload so the banner paints alongside the page, not seconds
+            after it. */}
+        <link rel="preconnect" href="https://pkqejfscxowajrnfqwyo.supabase.co" crossOrigin="" />
+        <script dangerouslySetInnerHTML={{ __html: POPUP_EARLY_BOOTSTRAP }} />
       </head>
       <body className="min-h-screen bg-bg text-fg antialiased font-sans selection:bg-primary/30 selection:text-heading">
         <LanguageProvider>

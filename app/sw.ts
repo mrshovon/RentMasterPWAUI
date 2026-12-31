@@ -7,7 +7,7 @@
 
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { NetworkFirst, Serwist } from "serwist";
+import { ExpirationPlugin, NetworkFirst, Serwist, StaleWhileRevalidate } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -64,6 +64,19 @@ const serwist = new Serwist({
       handler: new NetworkFirst({
         cacheName: "rentmaster-api-get",
         networkTimeoutSeconds: 5,
+      }),
+    },
+    // Admin-controlled banner images live in the public bucket. Bounded stale-while-revalidate
+    // means returning users paint the banner from cache immediately while the SW refreshes it;
+    // uploads use unique paths (upsert: false), so a replaced banner never collides with an old one.
+    {
+      matcher: ({ url, request }) =>
+        request.method === "GET" &&
+        url.origin === "https://pkqejfscxowajrnfqwyo.supabase.co" &&
+        url.pathname.startsWith("/storage/v1/object/public/RentMasterProDocs/"),
+      handler: new StaleWhileRevalidate({
+        cacheName: "rentmaster-banner-images",
+        plugins: [new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 7 * 24 * 60 * 60 })],
       }),
     },
     ...defaultCache,

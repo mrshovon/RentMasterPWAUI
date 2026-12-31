@@ -209,6 +209,7 @@ export default function AdminDashboard() {
     { key: "buildings", label: "Buildings", icon: Building2, badge: metrics.buildingsNeedingAttention },
     { key: "payment-setup", label: "Payment setup", icon: Wallet },
     { key: "notices", label: "Circulate", icon: Megaphone },
+    { key: "banners", label: "Banners", icon: ImageIcon },
     { key: "tickets", label: "Tickets", icon: LifeBuoy, badge: metrics.openTickets },
     { key: "messages", label: "Messages", icon: Mail, badge: metrics.newMessages },
     { key: "emails", label: "Emails", icon: Send },
@@ -413,6 +414,8 @@ export default function AdminDashboard() {
       {tab === "payment-setup" && <PaymentSetupTab />}
 
       {tab === "notices" && <CirculateTab owners={owners} />}
+
+      {tab === "banners" && <BannersTab />}
 
       {tab === "tickets" && <TicketsTab tickets={tickets} onOpen={setActiveTicket} />}
 
@@ -692,6 +695,7 @@ function OverviewTab({
     buildings: { tone: "warning", sub: `${metrics.buildingsNeedingAttention} need attention` },
     "payment-setup": { tone: "neutral", sub: "Gateway & bKash" },
     notices: { tone: "primary", sub: "Broadcast to owners" },
+    banners: { tone: "primary", sub: "Login & app popups" },
     tickets: { tone: "warning", sub: `${metrics.openTickets} open` },
     messages: { tone: "primary", sub: `${metrics.newMessages} new` },
     "reset-log": { tone: "neutral", sub: "Password audit" },
@@ -3587,8 +3591,6 @@ function AdminSettingsTab() {
     <div className="space-y-8">
       <PageHeader title="Settings" subtitle="Platform controls and this device's preferences." />
       <OwnerProfileCard />
-      <AnnouncementCard />
-      <LoginPopupCard />
       <MaintenanceCard />
       <LegalDocsCard />
       <BrevoConfigCard />
@@ -4180,14 +4182,34 @@ function CustomFontPicker({
  * app open (components/maintenance-gate.tsx). The admin is never blocked — otherwise turning
  * it back off would need a database edit.
  */
-/* ============================================================ POPUP CARDS */
-// Both popups are lists now — several items, each with its own Showing/Hidden switch — and both are
-// edited by the same component. What is left here is only what genuinely differs: which endpoint,
-// which upload folder, and the words describing who sees them.
-//
-// The ~270 lines of near-duplicate form these replaced were the reason to share: they were already
-// drifting (one had a language selector, the other did not), and the two sit next to each other in
-// this tab where any inconsistency is on screen at the same time.
+/* ============================================================ BANNERS TAB */
+// Login banners and app-open announcements live in their own top-level Banners menu, as two
+// sub-tabs of one tabular manager. Both keep their own endpoint, upload folder and copy; both
+// share PopupListEditor so the table, placement rules and two-image upload behave identically.
+function BannersTab() {
+  const [which, setWhich] = useState<"login" | "announcement">("login");
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Banners" subtitle="Login banners and in-app announcements — manage both from one place." />
+      <div className="flex gap-1 rounded-xl bg-overlay/[0.04] p-1 w-fit">
+        {(["login", "announcement"] as const).map((k) => (
+          <button key={k} type="button" onClick={() => setWhich(k)}
+            className={
+              "flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition " +
+              (which === k ? "bg-primary text-btn-ink shadow-sm" : "text-muted hover:text-fg")
+            }>
+            {k === "login" ? <LogIn className="h-4 w-4" /> : <Megaphone className="h-4 w-4" />}
+            {k === "login" ? "Login banners" : "Announcements"}
+          </button>
+        ))}
+      </div>
+      {/* Keep both mounted so unsaved edits survive switching between the two lists. */}
+      <div className={which === "login" ? "" : "hidden"}><LoginPopupCard /></div>
+      <div className={which === "announcement" ? "" : "hidden"}><AnnouncementCard /></div>
+    </div>
+  );
+}
+
 function AnnouncementCard() {
   return (
     <PopupListEditor
@@ -4195,7 +4217,7 @@ function AnnouncementCard() {
       uploadFolder="announcements"
       icon={Megaphone}
       heading="Announcements"
-      blurb="Owners and tenants see these every time they open the app, until you hide them. Several become one popup they swipe through. You never see them — use Preview."
+      blurb="Owners and tenants see these every time they open the app, until you hide them. Choose Both, Mobile only or Desktop only; wide (16:9) and portrait (9:16) images load fast on each screen. You never see them — use Preview."
       saveLabel="Save announcements"
       titlePlaceholder={{ en: "e.g. Eid holiday support hours", bn: "যেমন: ঈদের ছুটিতে সহায়তার সময়" }}
       bodyPlaceholder={{ en: "What you want everyone to know.", bn: "যা সবাইকে জানাতে চান।" }}
@@ -4210,7 +4232,7 @@ function LoginPopupCard() {
       uploadFolder="login-popup"
       icon={LogIn}
       heading="Login banners"
-      blurb="Shown on the sign-in screen, on phones only, every time it is opened. Signed-in users never see them. Several become one banner they swipe through."
+      blurb="Shown on the sign-in screen every time it is opened, on the devices you choose. Signed-in users never see them. Upload a wide image for desktop and a 9:16 portrait for phones."
       saveLabel="Save banners"
       titlePlaceholder={{ en: "e.g. Manage your rent in one place", bn: "যেমন: এক জায়গায় ভাড়ার হিসাব" }}
       bodyPlaceholder={{ en: "What you want visitors to know.", bn: "দর্শনার্থীদের যা জানাতে চান।" }}

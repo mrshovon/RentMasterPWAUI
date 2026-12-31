@@ -1,3 +1,6 @@
+- Login banners and announcements now fill ~70% of widescreen displays in a horizontal layout and show as 9:16 vertical banners on phones; admins can choose Both, Mobile only or Desktop only per banner and upload a separate image for each.
+- Banners now load much faster: their content and image are preloaded before the page finishes hydrating, uploads are auto-optimised, and repeat visits serve cached images.
+- Login banners and announcements moved out of Settings into their own Banners menu with a compact table, row editing and Phone/Desktop preview.
 - Owners can now require a photo, a physical hard copy, or both for each onboarding document; when both are required, the tenant uploads a photo and ticks a hard-copy confirmation before submitting.
 - Owners and tenants now see a pending-onboarding badge and tappable banner on their home screens so outstanding documents are easy to spot.
 - Owners can request deletion of duplicate checklist items; after an administrator approves, the tenant sees the item marked "Deleted by owner" and the owner has a deleted-items list.
