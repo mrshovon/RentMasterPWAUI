@@ -1702,6 +1702,17 @@ export const bn: Record<string, string> = {
 
   // ---------------------------------------------------------------- onboarding banner & proof types
   "Banners": "ব্যানার",
+  "Coupons": "কুপন",
+  "Have a coupon?": "কুপন আছে?",
+  "Enter coupon code": "কুপনের কোড লিখুন",
+  "Enter a coupon code.": "কুপনের কোড লিখুন।",
+  "Apply": "প্রয়োগ করুন",
+  "Remove coupon": "কুপন সরান",
+  "Coupon applied — you saved {0}.": "কুপন প্রয়োগ হয়েছে — আপনি {0} সাশ্রয় করেছেন।",
+  "You save {0}": "আপনি {0} সাশ্রয় করছেন",
+  "This coupon covers the full price. Redeem it to activate your plan right away.": "এই কুপন পুরো দাম কভার করে। এখনই প্ল্যান চালু করতে এটি ব্যবহার করুন।",
+  "Redeem coupon": "কুপন ব্যবহার করুন",
+  "Coupon redeemed — your plan is now active.": "কুপন ব্যবহার হয়েছে — আপনার প্ল্যান এখন চালু আছে।",
   "Onboarding documents need attention": "নথি জমার কাজ বাকি আছে",
   "You have {0} onboarding document(s) to submit or re-submit.": "আপনার {0} টি নথি জমা বা আবার জমা দেওয়ার বাকি আছে।",
   "You have {0} onboarding item(s) awaiting confirmation and {1} deletion request(s).": "আপনার {0} টি আইটেম নিশ্চিতকরণের অপেক্ষায় এবং {1} টি মুছে ফেলার অনুরোধ আছে।",

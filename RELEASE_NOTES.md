@@ -1,3 +1,4 @@
+- Admins can create percentage or fixed-৳ subscription coupon codes that owners apply before paying; codes can be multi-use or once per owner, and a 100% coupon activates the plan straight away.
 - Login banners and announcements now fill ~70% of widescreen displays in a horizontal layout and show as 9:16 vertical banners on phones; admins can choose Both, Mobile only or Desktop only per banner and upload a separate image for each.
 - Banners now load much faster: their content and image are preloaded before the page finishes hydrating, uploads are auto-optimised, and repeat visits serve cached images.
 - Login banners and announcements moved out of Settings into their own Banners menu with a compact table, row editing and Phone/Desktop preview.

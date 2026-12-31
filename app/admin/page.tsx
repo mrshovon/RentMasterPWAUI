@@ -7,7 +7,7 @@ import {
   RotateCcw, CircleDollarSign, Pencil, Power, Percent, LifeBuoy, MessageSquare, User, Copy,
   Wallet, Upload, Image as ImageIcon, X, Check, HardHat, Settings, Wrench,
   BarChart3, Radio, Smartphone, Globe, TrendingUp, TrendingDown, Minus, EyeOff,
-  ScrollText, ChevronDown, RefreshCw, Archive, LogIn, Type, Send,
+  ScrollText, ChevronDown, RefreshCw, Archive, LogIn, Type, Send, Ticket,
 } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { rentMasterFetch, uploadFile, uploadFileMeta } from "../../lib/api-service";
@@ -23,6 +23,7 @@ import {
   SupportTicket, TicketStatus, TicketCategory, PriorityLevel,
   PasswordResetRecord, ResetMethod, ContactMessage, ContactStatus,
   PaymentSubmission, PaymentSubmissionStatus, PaymentConfig, PaymentMethods, UddoktaPayConfigView,
+  CouponRow,
   MaintenanceMode, NoticeScope, AccountProfile, AnalyticsSummary, DayCount,
   LogRecord, LogLevel, LogSource, LogsResponse,
   AdminBuildingRow, AdminBuildingDetail, AdminArchivedBuilding, BuildingPlanInvoice, BuildingPlanRequest,
@@ -91,6 +92,7 @@ export default function AdminDashboard() {
   const [resets, setResets] = useState<PasswordResetRecord[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
   const [payments, setPayments] = useState<PaymentSubmission[]>([]);
+  const [coupons, setCoupons] = useState<CouponRow[]>([]);
   const [buildings, setBuildings] = useState<AdminBuildingRow[]>([]);
   const [account, setAccount] = useState<AccountProfile | null>(null);
   // Platform-wide counts for the Overview tiles (tenants + online). The Analytics tab fetches
@@ -123,7 +125,7 @@ export default function AdminDashboard() {
     {
       try {
         if (first) setLoading(true);
-        const [o, t, s, r, c, p, b] = await Promise.allSettled([
+        const [o, t, s, r, c, p, b, cp] = await Promise.allSettled([
           rentMasterFetch("/api/super-admin/owners", { role: "admin" }),
           rentMasterFetch("/api/super-admin/tiers", { role: "admin" }),
           rentMasterFetch("/api/super-admin/support-tickets", { role: "admin" }),
@@ -131,6 +133,7 @@ export default function AdminDashboard() {
           rentMasterFetch("/api/super-admin/contact-messages", { role: "admin" }),
           rentMasterFetch("/api/super-admin/payments", { role: "admin" }),
           rentMasterFetch("/api/super-admin/buildings", { role: "admin" }),
+          rentMasterFetch("/api/super-admin/coupons", { role: "admin" }),
         ]);
         if (o.status === "fulfilled") setOwners(o.value.data || []);
         if (t.status === "fulfilled") setTiers(t.value.data || []);
@@ -139,6 +142,7 @@ export default function AdminDashboard() {
         if (c.status === "fulfilled") setMessages(c.value.data || []);
         if (p.status === "fulfilled") setPayments(p.value.data || []);
         if (b.status === "fulfilled") setBuildings(b.value.data || []);
+        if (cp.status === "fulfilled") setCoupons(cp.value.data || []);
         const err = [o, t, s].find((r) => r.status === "rejected");
         if (err && err.status === "rejected") setError((err.reason as Error).message);
       } finally {
@@ -206,6 +210,7 @@ export default function AdminDashboard() {
     { key: "owners", label: "Owners", icon: Users, badge: owners.length },
     { key: "subscriptions", label: "Plans", icon: CreditCard },
     { key: "payments", label: "Payments", icon: CircleDollarSign, badge: metrics.pendingPayments },
+    { key: "coupons", label: "Coupons", icon: Ticket },
     { key: "buildings", label: "Buildings", icon: Building2, badge: metrics.buildingsNeedingAttention },
     { key: "payment-setup", label: "Payment setup", icon: Wallet },
     { key: "notices", label: "Circulate", icon: Megaphone },
@@ -408,6 +413,11 @@ export default function AdminDashboard() {
       )}
 
       {tab === "payments" && <PaymentsTab payments={payments} onOpen={setActivePayment} />}
+
+      {tab === "coupons" && <CouponsTab coupons={coupons} onChanged={async () => {
+        const res = await rentMasterFetch<{ data: CouponRow[] }>("/api/super-admin/coupons", { role: "admin" });
+        setCoupons(res.data || []);
+      }} />}
 
       {tab === "buildings" && <BuildingsTab buildings={buildings} onOpen={setActiveBuildingId} />}
 
@@ -692,6 +702,7 @@ function OverviewTab({
     },
     subscriptions: { tone: "warning", sub: "Tiers & add-ons" },
     payments: { tone: "danger", sub: `${metrics.pendingPayments} pending` },
+    coupons: { tone: "neutral", sub: "Discount codes" },
     buildings: { tone: "warning", sub: `${metrics.buildingsNeedingAttention} need attention` },
     "payment-setup": { tone: "neutral", sub: "Gateway & bKash" },
     notices: { tone: "primary", sub: "Broadcast to owners" },
@@ -1493,6 +1504,203 @@ const PAYMENT_STATUS_LABEL: Record<PaymentSubmissionStatus, string> = {
   cancelled: "Cancelled",
 };
 
+/* ============================================================ COUPONS TAB */
+function CouponsTab({
+  coupons, onChanged,
+}: {
+  coupons: CouponRow[]; onChanged: () => Promise<void>;
+}) {
+  const [editing, setEditing] = useState<{ mode: "create" | "edit"; coupon?: CouponRow } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function toggle(c: CouponRow) {
+    try {
+      setBusyId(c.id);
+      await rentMasterFetch(`/api/super-admin/coupons/${c.id}`, {
+        method: "PATCH", role: "admin", body: JSON.stringify({ active: !c.active }),
+      });
+      await onChanged();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusyId(null); }
+  }
+
+  async function remove(c: CouponRow) {
+    if (!(await confirmDialog({
+      title: `Delete ${c.code}?`,
+      message: "Unused coupons can be deleted. Ones already redeemed should be switched off instead.",
+      confirmLabel: "Delete", danger: true,
+    }))) return;
+    try {
+      setBusyId(c.id);
+      await rentMasterFetch(`/api/super-admin/coupons/${c.id}`, { method: "DELETE", role: "admin" });
+      toast.success("Coupon deleted.");
+      await onChanged();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusyId(null); }
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title="Coupons" subtitle="Discount codes owners can apply when buying a subscription." />
+      <Card className="p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-subtle">
+            Percent or fixed ৳ discounts, usable many times or once per owner. Applied on top of any plan discount.
+          </p>
+          <Button icon={Plus} onClick={() => setEditing({ mode: "create" })}>Add coupon</Button>
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-line/[0.08]">
+          <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-line/[0.08] bg-overlay/[0.03] text-[11px] font-bold uppercase tracking-wide text-subtle">
+                <th className="px-3 py-2.5">Code</th>
+                <th className="px-3 py-2.5">Discount</th>
+                <th className="px-3 py-2.5">Usage</th>
+                <th className="px-3 py-2.5">Redemptions</th>
+                <th className="px-3 py-2.5">Expires</th>
+                <th className="px-3 py-2.5">Status</th>
+                <th className="px-3 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {coupons.length === 0 && (
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-subtle">
+                  No coupons yet. Add one to start offering discounts.
+                </td></tr>
+              )}
+              {coupons.map((c) => (
+                <tr key={c.id} className="border-b border-line/[0.06] last:border-0 hover:bg-overlay/[0.02]">
+                  <td className="px-3 py-2.5 font-mono font-bold text-heading">{c.code}</td>
+                  <td className="px-3 py-2.5 font-semibold text-fg">
+                    {c.discount_type === "percent" ? `${c.discount_value}% off` : `${formatCurrency(c.discount_value)} off`}
+                  </td>
+                  <td className="px-3 py-2.5 text-muted">
+                    {c.usage_mode === "single_per_user" ? "Once per owner" : "Multi-use"}
+                  </td>
+                  <td className="px-3 py-2.5 text-muted">{c.uses}</td>
+                  <td className="px-3 py-2.5 text-muted">{c.expires_at ? formatDate(c.expires_at) : "Never"}</td>
+                  <td className="px-3 py-2.5">
+                    <label className="flex cursor-pointer items-center gap-1.5 font-semibold text-fg">
+                      <input type="checkbox" checked={c.active} disabled={busyId === c.id}
+                        onChange={() => void toggle(c)} className="h-4 w-4 accent-primary" />
+                      {c.active ? "Active" : "Off"}
+                    </label>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <div className="flex items-center justify-end gap-1">
+                      <button type="button" onClick={() => setEditing({ mode: "edit", coupon: c })}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 font-semibold text-primary transition hover:bg-primary/10">
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </button>
+                      <button type="button" onClick={() => void remove(c)} aria-label="Delete"
+                        className="rounded-lg p-1.5 text-muted transition hover:bg-danger/10 hover:text-danger">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <CouponModal state={editing} onClose={() => setEditing(null)} onSaved={onChanged} />
+    </div>
+  );
+}
+
+function CouponModal({
+  state, onClose, onSaved,
+}: {
+  state: { mode: "create" | "edit"; coupon?: CouponRow } | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [code, setCode] = useState("");
+  const [discountType, setDiscountType] = useState<"percent" | "amount">("percent");
+  const [discountValue, setDiscountValue] = useState("");
+  const [usageMode, setUsageMode] = useState<"multi" | "single_per_user">("multi");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [active, setActive] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!state) return;
+    const c = state.coupon;
+    setCode(c?.code || "");
+    setDiscountType(c?.discount_type || "percent");
+    setDiscountValue(c ? String(c.discount_value) : "");
+    setUsageMode(c?.usage_mode || "multi");
+    setExpiresAt(c?.expires_at ? c.expires_at.slice(0, 10) : "");
+    setActive(c ? c.active : true);
+  }, [state]);
+
+  async function save() {
+    if (!state) return;
+    try {
+      setSaving(true);
+      const body = {
+        code: code.trim().toUpperCase(),
+        discount_type: discountType,
+        discount_value: Number(discountValue),
+        usage_mode: usageMode,
+        expires_at: expiresAt || null,
+        active,
+      };
+      await rentMasterFetch(state.mode === "create" ? "/api/super-admin/coupons" : `/api/super-admin/coupons/${state.coupon!.id}`, {
+        method: state.mode === "create" ? "POST" : "PATCH", role: "admin", body: JSON.stringify(body),
+      });
+      toast.success(state.mode === "create" ? "Coupon created." : "Coupon updated.");
+      await onSaved();
+      onClose();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <Modal open={!!state} onClose={onClose} title={state?.mode === "create" ? "Add coupon" : "Edit coupon"}>
+      <div className="space-y-4">
+        <Field label="Code" hint="Letters, numbers, dashes — shown to the owner as typed.">
+          <TextInput value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="e.g. EID20" />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Discount type">
+            <Select value={discountType} onChange={(e) => setDiscountType(e.target.value as "percent" | "amount")}>
+              <option value="percent">Percentage (%)</option>
+              <option value="amount">Fixed amount (৳)</option>
+            </Select>
+          </Field>
+          <Field label={discountType === "percent" ? "Percent off (1–100)" : "Amount off (৳)"}>
+            <TextInput type="number" min={discountType === "percent" ? "1" : "1"}
+              max={discountType === "percent" ? "100" : undefined}
+              value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="How many times can it be used?">
+          <Select value={usageMode} onChange={(e) => setUsageMode(e.target.value as "multi" | "single_per_user")}>
+            <option value="multi">Multiple times (anyone)</option>
+            <option value="single_per_user">Once per owner</option>
+          </Select>
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Expiry date" hint="Leave blank for no expiry.">
+            <TextInput type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+          </Field>
+          <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm font-semibold text-fg">
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)}
+              className="h-4 w-4 accent-primary" />
+            Active (owners can use it)
+          </label>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button loading={saving} disabled={!code.trim() || !Number(discountValue)} onClick={save}>Save coupon</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function PaymentsTab({
   payments, onOpen,
 }: {
@@ -1679,6 +1887,15 @@ function PaymentDecisionModal({
             <div><div className="text-[11px] uppercase tracking-wider text-subtle">Transaction id</div><div className="font-mono text-fg">{payment.gateway_txn_id || payment.txn_id || "—"}</div></div>
             {!online && <div><div className="text-[11px] uppercase tracking-wider text-subtle">Paid from</div><div className="font-mono text-fg">{payment.sender_msisdn || "—"}</div></div>}
             {online && payment.gateway_invoice_id && <div><div className="text-[11px] uppercase tracking-wider text-subtle">Gateway invoice</div><div className="font-mono text-xs text-fg">{payment.gateway_invoice_id}</div></div>}
+            {payment.coupon_code && (
+              <div className="sm:col-span-2">
+                <div className="text-[11px] uppercase tracking-wider text-subtle">Coupon</div>
+                <div className="font-semibold text-primary">
+                  {payment.coupon_code} · −{formatCurrency(Number(payment.coupon_discount || 0))}
+                  {payment.list_amount ? ` (from ${formatCurrency(Number(payment.list_amount))})` : ""}
+                </div>
+              </div>
+            )}
           </div>
 
           {decided ? (

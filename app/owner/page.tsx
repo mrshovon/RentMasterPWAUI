@@ -7,7 +7,7 @@ import {
   CheckCircle2, Send, Circle, Inbox, Pencil, DoorOpen, FileText, Trash2, Upload, Download, X, History,
   Receipt, PenLine, Gem, Crown, Sparkles, ArrowUpCircle, Infinity as InfinityIcon, CalendarClock, Copy, RotateCcw,
   LifeBuoy, MessageSquare, Lock, Settings, MessageCircle, HardHat, Wallet, Info, Share2, CreditCard,
-  ClipboardList,
+  ClipboardList, Ticket,
 } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { rentMasterFetch, uploadFile } from "../../lib/api-service";
@@ -31,7 +31,7 @@ import {
   PaymentStatus, PriorityLevel, ResolutionStatus, Document, OccupancyHistory, RentRevision,
   PlanState, PlanUsage, SubscriptionResponse, SubscriptionTier,
   SupportTicket, TicketStatus, TicketCategory,
-  PaymentSubmission, PaymentConfig,
+  PaymentSubmission, PaymentConfig, CouponQuote,
   Reminder, ReminderRecurrence,
 } from "../../types/api";
 import { formatCurrency, formatMonth, formatDate, ordinalDay } from "../../lib/format";
@@ -1323,6 +1323,10 @@ function PaymentModal({
   const [sending, setSending] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [couponQuote, setCouponQuote] = useState<CouponQuote | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [redeeming, setRedeeming] = useState(false);
   // null until the config lands, so nothing flashes the wrong flow on open.
   const [picked, setPicked] = useState<"manual" | "online" | null>(null);
   const providerName = config?.provider || "bKash";
@@ -1338,6 +1342,7 @@ function PaymentModal({
   useEffect(() => {
     setZoomed(false);
     setPicked(null);
+    setCouponInput(""); setCouponQuote(null);
     if (!tier) return;
     setSenderMsisdn(""); setTxnId(""); setAmount(String(discountedPrice(tier)));
     (async () => {
@@ -1347,6 +1352,45 @@ function PaymentModal({
       } catch { setConfig(null); }
     })();
   }, [tier]);
+
+  async function applyCoupon() {
+    if (!tier || !couponInput.trim()) { toast.error(t("Enter a coupon code.")); return; }
+    try {
+      setApplying(true);
+      const res = await rentMasterFetch<{ data: CouponQuote }>("/api/admin/coupons/apply", {
+        method: "POST", role: "owner",
+        body: JSON.stringify({ code: couponInput.trim(), tierId: tier.id }),
+      });
+      setCouponQuote(res.data);
+      setAmount(String(res.data.payable));
+      toast.success(t("Coupon applied — you saved {0}.").replace("{0}", formatCurrency(res.data.couponDiscount)));
+    } catch (e: any) {
+      setCouponQuote(null);
+      setAmount(String(discountedPrice(tier)));
+      toast.error(e.message);
+    } finally { setApplying(false); }
+  }
+
+  function clearCoupon() {
+    setCouponQuote(null);
+    setCouponInput("");
+    if (tier) setAmount(String(discountedPrice(tier)));
+  }
+
+  async function redeemCoupon() {
+    if (!tier || !couponQuote) return;
+    try {
+      setRedeeming(true);
+      await rentMasterFetch("/api/admin/payments/coupon-redeem", {
+        method: "POST", role: "owner",
+        body: JSON.stringify({ code: couponQuote.code, tierId: tier.id }),
+      });
+      toast.success(t("Coupon redeemed — your plan is now active."));
+      await onSubmitted();
+      onClose();
+    } catch (e: any) { toast.error(e.message); }
+    finally { setRedeeming(false); }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -1361,7 +1405,8 @@ function PaymentModal({
         method: "POST", role: "owner",
         body: JSON.stringify({
           tierId: tier?.id,
-          amount: amount ? Number(amount) : undefined,
+          amount: couponQuote ? couponQuote.payable : amount ? Number(amount) : undefined,
+          ...(couponQuote ? { couponCode: couponQuote.code } : {}),
           senderMsisdn: parsedMsisdn.value,
           txnId: txnId.trim(),
         }),
@@ -1382,7 +1427,10 @@ function PaymentModal({
       setRedirecting(true);
       const res = await rentMasterFetch<{ data: { paymentUrl: string } }>(
         "/api/admin/payments/uddoktapay/checkout",
-        { method: "POST", role: "owner", body: JSON.stringify({ tierId: tier.id }) },
+        {
+          method: "POST", role: "owner",
+          body: JSON.stringify({ tierId: tier.id, ...(couponQuote ? { couponCode: couponQuote.code } : {}) }),
+        },
       );
       if (!res.data?.paymentUrl) throw new Error(t("Online payment is not available right now."));
       // replace(), not href: the checkout is a dead end to come Back to — the return page is
@@ -1394,7 +1442,9 @@ function PaymentModal({
     }
   }
 
-  const priceLabel = tier ? `৳${discountedPrice(tier)}` : "";
+  const priceLabel = couponQuote
+    ? formatCurrency(couponQuote.payable)
+    : tier ? formatCurrency(discountedPrice(tier)) : "";
 
   return (
     <Modal open={!!tier} onClose={onClose} title="Complete your payment"
@@ -1405,8 +1455,53 @@ function PaymentModal({
           <div className="flex items-center justify-center py-10"><Spinner className="h-6 w-6 text-primary" /></div>
         )}
 
+        {/* ---- Coupon code ---- */}
+        {view !== "loading" && (
+          <div className="space-y-2 rounded-xl border border-line/[0.08] bg-overlay/[0.02] p-3.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-heading">
+              <Ticket className="h-4 w-4 text-primary" />
+              {t("Have a coupon?")}
+            </div>
+            <div className="flex gap-2">
+              <TextInput value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder={t("Enter coupon code")} />
+              <Button type="button" loading={applying} variant="secondary" onClick={applyCoupon}>
+                {t("Apply")}
+              </Button>
+              {couponQuote && (
+                <Button type="button" variant="ghost" onClick={clearCoupon} aria-label={t("Remove coupon")}>
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+            {couponQuote && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/10 px-3 py-2 text-xs">
+                <span className="font-semibold text-primary">
+                  {couponQuote.code} · {t("You save {0}").replace("{0}", formatCurrency(couponQuote.couponDiscount))}
+                </span>
+                <span className="font-bold text-heading">
+                  {t("Payable")}: {formatCurrency(couponQuote.payable)}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ---- 100% coupon: activate straight away, no payment needed ---- */}
+        {view !== "loading" && couponQuote?.free && (
+          <div className="space-y-3">
+            <p className="text-xs text-muted">
+              {t("This coupon covers the full price. Redeem it to activate your plan right away.")}
+            </p>
+            <Button onClick={redeemCoupon} loading={redeeming} icon={Ticket} className="w-full">
+              {t("Redeem coupon")}
+            </Button>
+          </div>
+        )}
+
         {/* ---- Both methods offered: ask which ---- */}
-        {view === "choose" && (
+        {view === "choose" && !couponQuote?.free && (
           <div className="space-y-3">
             <p className="text-xs text-muted">{t("Choose how you would like to pay.")}</p>
             <button type="button" onClick={() => setPicked("online")}
@@ -1439,7 +1534,7 @@ function PaymentModal({
         )}
 
         {/* ---- Online ---- */}
-        {view === "online" && (
+        {view === "online" && !couponQuote?.free && (
           <div className="space-y-4">
             <div className="rounded-xl border border-line/[0.08] bg-overlay/[0.02] p-4 text-center">
               <div className="flex justify-center">
@@ -1462,7 +1557,7 @@ function PaymentModal({
         )}
 
         {/* ---- Manual ---- */}
-        {view === "manual" && (
+        {view === "manual" && !couponQuote?.free && (
         <>
         {/* Pay-to details */}
         <div className="rounded-xl border border-line/[0.08] bg-overlay/[0.02] p-4">

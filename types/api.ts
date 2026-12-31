@@ -1228,6 +1228,31 @@ export interface ContactMessage {
 // "could not be approved" banner with a reason; a cancelled one should show nothing at all.
 export type PaymentSubmissionStatus = "pending" | "approved" | "rejected" | "refunded" | "cancelled";
 
+export interface CouponRow {
+  id: string;
+  code: string;
+  discount_type: "percent" | "amount";
+  discount_value: number;
+  usage_mode: "multi" | "single_per_user";
+  active: boolean;
+  expires_at: string | null;
+  uses: number;
+  created_at: string;
+}
+
+export interface CouponQuote {
+  code: string;
+  discountType: "percent" | "amount";
+  usageMode: "multi" | "single_per_user";
+  tierListPrice: number;
+  tierDiscount: number;
+  couponBase: number;
+  couponCode: string;
+  couponDiscount: number;
+  payable: number;
+  free: boolean;
+}
+
 export interface PaymentSubmission {
   id: string;
   payment_no: number;
@@ -1236,6 +1261,10 @@ export interface PaymentSubmission {
   provider: string;
   tier_id: string;
   amount: number | null;
+  coupon_code?: string | null;
+  coupon_id?: string | null;
+  list_amount?: number | null;
+  coupon_discount?: number | null;
   sender_msisdn: string | null;
   txn_id: string | null;
   status: PaymentSubmissionStatus;
