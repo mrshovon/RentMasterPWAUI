@@ -414,7 +414,7 @@ export default function AdminDashboard() {
 
       {tab === "payments" && <PaymentsTab payments={payments} onOpen={setActivePayment} />}
 
-      {tab === "coupons" && <CouponsTab coupons={coupons} onChanged={async () => {
+      {tab === "coupons" && <CouponsTab coupons={coupons} owners={owners} onChanged={async () => {
         const res = await rentMasterFetch<{ data: CouponRow[] }>("/api/super-admin/coupons", { role: "admin" });
         setCoupons(res.data || []);
       }} />}
@@ -1506,9 +1506,9 @@ const PAYMENT_STATUS_LABEL: Record<PaymentSubmissionStatus, string> = {
 
 /* ============================================================ COUPONS TAB */
 function CouponsTab({
-  coupons, onChanged,
+  coupons, owners, onChanged,
 }: {
-  coupons: CouponRow[]; onChanged: () => Promise<void>;
+  coupons: CouponRow[]; owners: AdminOwner[]; onChanged: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<{ mode: "create" | "edit"; coupon?: CouponRow } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -1556,6 +1556,7 @@ function CouponsTab({
                 <th className="px-3 py-2.5">Code</th>
                 <th className="px-3 py-2.5">Discount</th>
                 <th className="px-3 py-2.5">Usage</th>
+                <th className="px-3 py-2.5">Audience</th>
                 <th className="px-3 py-2.5">Redemptions</th>
                 <th className="px-3 py-2.5">Expires</th>
                 <th className="px-3 py-2.5">Status</th>
@@ -1564,7 +1565,7 @@ function CouponsTab({
             </thead>
             <tbody>
               {coupons.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-subtle">
+                <tr><td colSpan={8} className="px-4 py-8 text-center text-sm text-subtle">
                   No coupons yet. Add one to start offering discounts.
                 </td></tr>
               )}
@@ -1576,6 +1577,13 @@ function CouponsTab({
                   </td>
                   <td className="px-3 py-2.5 text-muted">
                     {c.usage_mode === "single_per_user" ? "Once per owner" : "Multi-use"}
+                  </td>
+                  <td className="px-3 py-2.5 text-muted">
+                    {c.visibility === "specific_user"
+                      ? (owners.find((o) => o.id === c.target_owner_id)?.email
+                        || owners.find((o) => o.id === c.target_owner_id)?.name
+                        || "Specific owner")
+                      : c.visibility === "hidden" ? "Code only (hidden)" : "Everyone"}
                   </td>
                   <td className="px-3 py-2.5 text-muted">{c.uses}</td>
                   <td className="px-3 py-2.5 text-muted">{c.expires_at ? formatDate(c.expires_at) : "Never"}</td>
@@ -1604,15 +1612,16 @@ function CouponsTab({
           </table>
         </div>
       </Card>
-      <CouponModal state={editing} onClose={() => setEditing(null)} onSaved={onChanged} />
+      <CouponModal state={editing} owners={owners} onClose={() => setEditing(null)} onSaved={onChanged} />
     </div>
   );
 }
 
 function CouponModal({
-  state, onClose, onSaved,
+  state, owners, onClose, onSaved,
 }: {
   state: { mode: "create" | "edit"; coupon?: CouponRow } | null;
+  owners: AdminOwner[];
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -1620,6 +1629,9 @@ function CouponModal({
   const [discountType, setDiscountType] = useState<"percent" | "amount">("percent");
   const [discountValue, setDiscountValue] = useState("");
   const [usageMode, setUsageMode] = useState<"multi" | "single_per_user">("multi");
+  const [visibility, setVisibility] = useState<"public" | "specific_user" | "hidden">("public");
+  const [targetOwnerId, setTargetOwnerId] = useState("");
+  const [ownerSearch, setOwnerSearch] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1631,9 +1643,17 @@ function CouponModal({
     setDiscountType(c?.discount_type || "percent");
     setDiscountValue(c ? String(c.discount_value) : "");
     setUsageMode(c?.usage_mode || "multi");
+    setVisibility(c?.visibility || "public");
+    setTargetOwnerId(c?.target_owner_id || "");
+    setOwnerSearch("");
     setExpiresAt(c?.expires_at ? c.expires_at.slice(0, 10) : "");
     setActive(c ? c.active : true);
   }, [state]);
+
+  const filteredOwners = owners.filter((o) => {
+    const q = ownerSearch.trim().toLowerCase();
+    return !q || (o.name || "").toLowerCase().includes(q) || (o.email || "").toLowerCase().includes(q);
+  });
 
   async function save() {
     if (!state) return;
@@ -1644,6 +1664,8 @@ function CouponModal({
         discount_type: discountType,
         discount_value: Number(discountValue),
         usage_mode: usageMode,
+        visibility,
+        target_owner_id: visibility === "specific_user" ? targetOwnerId : null,
         expires_at: expiresAt || null,
         active,
       };
@@ -1682,6 +1704,28 @@ function CouponModal({
             <option value="single_per_user">Once per owner</option>
           </Select>
         </Field>
+        <Field label="Who can see / use this coupon?"
+          hint="Hidden codes never appear in the owner's list — they work only when the exact code is typed (e.g. for your team).">
+          <Select value={visibility} onChange={(e) => setVisibility(e.target.value as "public" | "specific_user" | "hidden")}>
+            <option value="public">Public — shown to everyone</option>
+            <option value="specific_user">Specific owner — one account only</option>
+            <option value="hidden">Hidden — code only, not listed</option>
+          </Select>
+        </Field>
+        {visibility === "specific_user" && (
+          <Field label="Choose the owner">
+            <TextInput value={ownerSearch} onChange={(e) => setOwnerSearch(e.target.value)}
+              placeholder="Search by name or email…" />
+            <div className="mt-2">
+              <Select value={targetOwnerId} onChange={(e) => setTargetOwnerId(e.target.value)}>
+                <option value="">Choose an owner…</option>
+                {filteredOwners.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name || o.email || o.id} {o.email ? `(${o.email})` : ""}</option>
+                ))}
+              </Select>
+            </div>
+          </Field>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Expiry date" hint="Leave blank for no expiry.">
             <TextInput type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
@@ -1694,7 +1738,9 @@ function CouponModal({
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button loading={saving} disabled={!code.trim() || !Number(discountValue)} onClick={save}>Save coupon</Button>
+          <Button loading={saving}
+            disabled={!code.trim() || !Number(discountValue) || (visibility === "specific_user" && !targetOwnerId)}
+            onClick={save}>Save coupon</Button>
         </div>
       </div>
     </Modal>

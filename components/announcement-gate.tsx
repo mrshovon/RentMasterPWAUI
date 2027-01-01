@@ -39,7 +39,14 @@ export function AnnouncementGate() {
       try {
         // First check reuses the head bootstrap's in-flight read + image preload; returning from
         // the background always goes to the network so newly published banners appear.
-        const next = ((early && getEarlyPopupSet(url)) || (await fetchPopupSet(url))) as PopupSet | null;
+        // ⭐ await the WHOLE expression — getEarlyPopupSet() returns a Promise, so an await placed
+        // only on the right side of || would treat that Promise as the PopupSet and silently show
+        // nothing on a cold first open (which is why reopening the app appeared to fix it).
+        const next = (await ((early && getEarlyPopupSet(url)) || fetchPopupSet(url))) as PopupSet | null;
+        if (next && !Array.isArray(next.items)) {
+          console.warn("[announcement] malformed popup response — showing nothing.", next);
+          return;
+        }
         const count = next?.items?.length || 0;
         // Diagnostic, not noise: an empty list, a missing session and a blocked request all look
         // identical on screen, and that ambiguity already hid a CORS failure on this project once.

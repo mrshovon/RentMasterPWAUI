@@ -31,7 +31,7 @@ import {
   PaymentStatus, PriorityLevel, ResolutionStatus, Document, OccupancyHistory, RentRevision,
   PlanState, PlanUsage, SubscriptionResponse, SubscriptionTier,
   SupportTicket, TicketStatus, TicketCategory,
-  PaymentSubmission, PaymentConfig, CouponQuote,
+  PaymentSubmission, PaymentConfig, CouponQuote, AvailableCoupon,
   Reminder, ReminderRecurrence,
 } from "../../types/api";
 import { formatCurrency, formatMonth, formatDate, ordinalDay } from "../../lib/format";
@@ -1325,6 +1325,9 @@ function PaymentModal({
   const [zoomed, setZoomed] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponQuote, setCouponQuote] = useState<CouponQuote | null>(null);
+  const [couponPicker, setCouponPicker] = useState(false);
+  const [available, setAvailable] = useState<AvailableCoupon[]>([]);
+  const [loadingAvailable, setLoadingAvailable] = useState(false);
   const [applying, setApplying] = useState(false);
   const [redeeming, setRedeeming] = useState(false);
   // null until the config lands, so nothing flashes the wrong flow on open.
@@ -1342,7 +1345,7 @@ function PaymentModal({
   useEffect(() => {
     setZoomed(false);
     setPicked(null);
-    setCouponInput(""); setCouponQuote(null);
+    setCouponInput(""); setCouponQuote(null); setCouponPicker(false); setAvailable([]);
     if (!tier) return;
     setSenderMsisdn(""); setTxnId(""); setAmount(String(discountedPrice(tier)));
     (async () => {
@@ -1353,16 +1356,33 @@ function PaymentModal({
     })();
   }, [tier]);
 
-  async function applyCoupon() {
-    if (!tier || !couponInput.trim()) { toast.error(t("Enter a coupon code.")); return; }
+  async function openPicker() {
+    if (!tier) return;
+    setCouponPicker(true);
+    setLoadingAvailable(true);
+    try {
+      const res = await rentMasterFetch<{ data: { items: AvailableCoupon[] } }>(
+        "/api/admin/coupons/available",
+        { method: "POST", role: "owner", body: JSON.stringify({ tierId: tier.id }) },
+      );
+      setAvailable(res.data?.items || []);
+    } catch (e: any) { toast.error(e.message); }
+    finally { setLoadingAvailable(false); }
+  }
+
+  async function applyCoupon(codeArg?: string) {
+    const code = (codeArg ?? couponInput).trim();
+    if (!tier || !code) { toast.error(t("Enter a coupon code.")); return; }
     try {
       setApplying(true);
       const res = await rentMasterFetch<{ data: CouponQuote }>("/api/admin/coupons/apply", {
         method: "POST", role: "owner",
-        body: JSON.stringify({ code: couponInput.trim(), tierId: tier.id }),
+        body: JSON.stringify({ code, tierId: tier.id }),
       });
       setCouponQuote(res.data);
+      setCouponInput(res.data.code);
       setAmount(String(res.data.payable));
+      setCouponPicker(false);
       toast.success(t("Coupon applied — you saved {0}.").replace("{0}", formatCurrency(res.data.couponDiscount)));
     } catch (e: any) {
       setCouponQuote(null);
@@ -1447,33 +1467,92 @@ function PaymentModal({
     : tier ? formatCurrency(discountedPrice(tier)) : "";
 
   return (
-    <Modal open={!!tier} onClose={onClose} title="Complete your payment"
-      subtitle={tier ? `${tier.name} · ৳${discountedPrice(tier)} / ${tenureLabel(tier)}` : undefined}>
+    <Modal open={!!tier} onClose={onClose}
+      title={couponPicker ? "Choose a coupon" : "Complete your payment"}
+      subtitle={tier ? `${tier.name} · ${formatCurrency(discountedPrice(tier))} / ${tenureLabel(tier)}` : undefined}>
       <div className="space-y-5">
 
+        {couponPicker ? (
+          /* ---- Coupon picker: active available codes + manual code entry ---- */
+          <div className="space-y-4">
+            <p className="text-xs text-muted">
+              {t("Pick an offer below, or type a code you were given.")}
+            </p>
+            {loadingAvailable ? (
+              <div className="flex items-center justify-center py-8"><Spinner className="h-6 w-6 text-primary" /></div>
+            ) : available.length > 0 ? (
+              <div className="space-y-2">
+                {available.map((c) => (
+                  <div key={c.code}
+                    className="flex flex-wrap items-center gap-3 rounded-xl border border-line/[0.08] bg-overlay/[0.02] p-3.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Ticket className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-heading">{c.code}</span>
+                        <Badge tone="emerald">
+                          {c.discountType === "percent" ? `${c.discountValue}% off` : `${formatCurrency(c.discountValue)} off`}
+                        </Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted">
+                        {t("Save {0} · Pay {1}").replace("{0}", formatCurrency(c.discount))
+                          .replace("{1}", formatCurrency(c.payable))}
+                        {c.usageMode === "single_per_user" ? ` · ${t("Once per owner")}` : ""}
+                      </p>
+                    </div>
+                    <Button type="button" size="sm" loading={applying} onClick={() => void applyCoupon(c.code)}>
+                      {t("Use")}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-line/[0.12] bg-overlay/[0.02] px-4 py-6 text-center text-xs text-subtle">
+                {t("No offers are listed for you right now. You can still enter a code below.")}
+              </p>
+            )}
+
+            <div className="space-y-2 border-t border-line/[0.08] pt-4">
+              <p className="text-xs font-bold text-heading">{t("Or enter a code")}</p>
+              <div className="flex gap-2">
+                <TextInput value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  placeholder={t("Enter coupon code")} />
+                <Button type="button" loading={applying} variant="secondary" onClick={() => void applyCoupon()}>
+                  {t("Apply")}
+                </Button>
+              </div>
+            </div>
+            <Button type="button" variant="ghost" onClick={() => setCouponPicker(false)} className="w-full">
+              {t("Back")}
+            </Button>
+          </div>
+        ) : (
+          <>
         {view === "loading" && (
           <div className="flex items-center justify-center py-10"><Spinner className="h-6 w-6 text-primary" /></div>
         )}
 
-        {/* ---- Coupon code ---- */}
+        {/* ---- Applied coupon / entry point ---- */}
         {view !== "loading" && (
           <div className="space-y-2 rounded-xl border border-line/[0.08] bg-overlay/[0.02] p-3.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-heading">
-              <Ticket className="h-4 w-4 text-primary" />
-              {t("Have a coupon?")}
-            </div>
-            <div className="flex gap-2">
-              <TextInput value={couponInput}
-                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                placeholder={t("Enter coupon code")} />
-              <Button type="button" loading={applying} variant="secondary" onClick={applyCoupon}>
-                {t("Apply")}
-              </Button>
-              {couponQuote && (
-                <Button type="button" variant="ghost" onClick={clearCoupon} aria-label={t("Remove coupon")}>
-                  <X className="h-4 w-4" />
-                </Button>
-              )}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-heading">
+                <Ticket className="h-4 w-4 text-primary" />
+                {t("Have a coupon?")}
+              </div>
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => void openPicker()}
+                  className="text-xs font-bold text-primary hover:underline">
+                  {couponQuote ? t("Change coupon") : t("Browse coupons")}
+                </button>
+                {couponQuote && (
+                  <Button type="button" variant="ghost" onClick={clearCoupon} aria-label={t("Remove coupon")}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
             </div>
             {couponQuote && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary/10 px-3 py-2 text-xs">
@@ -1560,6 +1639,7 @@ function PaymentModal({
         {view === "manual" && !couponQuote?.free && (
         <>
         {/* Pay-to details */}
+
         <div className="rounded-xl border border-line/[0.08] bg-overlay/[0.02] p-4">
           <div className="text-xs font-bold uppercase tracking-wider text-muted">{t("Pay with {0}").replace("{0}", providerName)}</div>
           {config?.qrUrl ? (
@@ -1625,6 +1705,8 @@ function PaymentModal({
           )}
         </form>
         </>
+        )}
+          </>
         )}
       </div>
     </Modal>

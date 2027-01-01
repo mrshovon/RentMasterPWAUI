@@ -81,6 +81,9 @@ export function PopupCarousel({
   // Portal only after mount: rendering it during SSR/hydration would mismatch the server's null.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // Clamped rather than trusted: an item being removed under us (a refetch mid-view) must not
+  // leave this pointing past the end of the list.
+  const safeIndex = items.length ? Math.min(index, items.length - 1) : 0;
 
   // Escape closes, for desktop. The backdrop still does not — same rule as ui.tsx's Modal.
   useEffect(() => {
@@ -105,11 +108,32 @@ export function PopupCarousel({
     return () => { link.remove(); };
   }, [index, items, isMobile, mounted]);
 
+  // Auto-advance every 3 seconds so users don't have to swipe to see the next banner. Keyed on
+  // safeIndex so a manual swipe or dot tap gets a fresh 3 seconds; paused while the page is hidden
+  // so a backgrounded app doesn't cycle unseen banners.
+  useEffect(() => {
+    if (!mounted || items.length < 2) return;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+    const start = () => {
+      stop();
+      timer = setInterval(() => {
+        if (document.visibilityState === "visible") {
+          setIndex((i) => (i + 1) % items.length);
+        }
+      }, 3000);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") start();
+      else stop();
+    };
+    if (document.visibilityState === "visible") start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { stop(); document.removeEventListener("visibilitychange", onVisibility); };
+  }, [mounted, items.length, safeIndex]);
+
   if (!items.length || !mounted) return null;
 
-  // Clamped rather than trusted: an item being removed under us (a refetch mid-view) must not
-  // leave this pointing past the end of the list.
-  const safeIndex = Math.min(index, items.length - 1);
   const item = items[safeIndex];
   const many = items.length > 1;
 

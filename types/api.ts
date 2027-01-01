@@ -1234,10 +1234,23 @@ export interface CouponRow {
   discount_type: "percent" | "amount";
   discount_value: number;
   usage_mode: "multi" | "single_per_user";
+  visibility: "public" | "specific_user" | "hidden";
+  target_owner_id: string | null;
   active: boolean;
   expires_at: string | null;
   uses: number;
   created_at: string;
+}
+
+export interface AvailableCoupon {
+  code: string;
+  discountType: "percent" | "amount";
+  discountValue: number;
+  usageMode: "multi" | "single_per_user";
+  discount: number;
+  payable: number;
+  free: boolean;
+  expiresAt: string | null;
 }
 
 export interface CouponQuote {

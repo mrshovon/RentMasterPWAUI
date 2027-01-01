@@ -1,3 +1,5 @@
+- Announcements now open on the first app launch as intended, and multiple banners advance automatically every 3 seconds so there is no need to swipe.
+- Coupons now have a visibility setting: public (listed to everyone), specific owner (listed and usable by one account), or hidden (code-only, never listed). Owners can browse available offers in a coupon picker or type a code directly.
 - Admins can create percentage or fixed-৳ subscription coupon codes that owners apply before paying; codes can be multi-use or once per owner, and a 100% coupon activates the plan straight away.
 - Login banners and announcements now fill ~70% of widescreen displays in a horizontal layout and show as 9:16 vertical banners on phones; admins can choose Both, Mobile only or Desktop only per banner and upload a separate image for each.
 - Banners now load much faster: their content and image are preloaded before the page finishes hydrating, uploads are auto-optimised, and repeat visits serve cached images.
